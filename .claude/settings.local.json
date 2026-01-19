@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "Bash(sqlite3:*)",
+      "Bash(source .venv/bin/activate)",
+      "Bash(python transform_deck.py:*)",
+      "Bash(python:*)",
+      "Bash(unzip:*)",
+      "Bash(ls:*)",
+      "Bash(cat:*)"
+    ]
+  }
+}

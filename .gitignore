@@ -1,6 +1,6 @@
-.claude
 # Python
 .venv/
+venv/
 __pycache__/
 *.pyc
 *.pyo
@@ -12,10 +12,12 @@ __pycache__/
 dist/
 build/
 
-# Temporary files
+# Temporary extraction directories
 deck_extracted/
 test_deck/
-sample_notes.txt
+
+# Output files (regenerate with transform_deck.py)
+Japanese_Core_1000_Randomized.apkg
 
 # IDE
 .vscode/
@@ -27,3 +29,6 @@ sample_notes.txt
 # OS
 .DS_Store
 Thumbs.db
+
+# Logs
+*.log

@@ -1,83 +1,87 @@
 # Anki Japanese Deck Randomizer
 
-Transforms the Japanese Core 1000 Vocab deck to add sentence and word variant randomization.
-
-## Quick Start
-
-```bash
-# 1. Make sure you have the original deck
-ls Japanese_Core_1000_Vocab__Pitch_Accent.apkg
-
-# 2. Set up Python environment (first time only)
-python -m venv .venv
-source .venv/bin/activate
-pip install genanki beautifulsoup4 lxml
-
-# 3. Run transformation
-python transform_deck.py
-
-# 4. Import Japanese_Core_1000_Randomized.apkg into Anki
-```
+Transform the Japanese Core 1000 Vocab deck to add randomization for sentences, word variants, fonts, and layouts.
 
 ## Features
 
-- **Sentence Randomization**: Each card shows one random sentence from available examples
-- **Word Variant Randomization**: 50% chance to show conjugated forms with modified meanings
-- **Pitch Accent Display**: Shows correct pitch accent for each variant
-- **Multiple Fonts**: Randomly selects from 8 Japanese fonts per card
+- **Sentence Randomization** - Shows one random sentence per card from available examples
+- **Word Variant Randomization** - 50% chance to display conjugated forms with modified meanings
+- **Font Randomization** - Randomly selects from 8 Japanese fonts
+- **Layout Randomization** - Random horizontal/vertical text and alignment
+- **Pitch Accent Display** - Shows correct accent for each variant
 
-## Editing Templates
+## Quick Start
 
-Templates are now external files for easy iteration:
+### Using Make (Recommended)
 
 ```bash
-# Edit the HTML/JavaScript/CSS
-vim template_front.html  # Front side template
-vim template_back.html   # Back side template
-vim template_css.css     # Styling and font loading
+make setup      # Set up Python environment
+make transform  # Generate the deck
+make verify     # Verify the transformation
+```
 
-# Regenerate deck
+### Manual Setup
+
+```bash
+# 1. Set up Python environment
+python -m venv .venv
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+pip install genanki beautifulsoup4 lxml
+
+# 2. Run transformation
 python transform_deck.py
 
-# Import into Anki to test
+# 3. Import the generated deck into Anki
+# File: Japanese_Core_1000_Randomized.apkg
 ```
 
-## File Structure
+## Requirements
 
-- `transform_deck.py` - Main transformation script
-- `verify_transform.py` - Verify field data without Anki
-- `template_front.html` - Front card template
-- `template_back.html` - Back card template
-- `template_css.css` - Styling and font loading
+- Python 3.7+
+- Original deck: `Japanese_Core_1000_Vocab__Pitch_Accent.apkg` (in repository root)
 
-## Documentation
+## Customization
 
-- `IMPLEMENTATION.md` - Original implementation details
-- `REFACTORING.md` - Recent changes and technical details
-- `JAVASCRIPT_FIXES.md` - JavaScript and CSS fixes
+Edit these files to customize the deck:
 
-## Data Format
+- **`template_front.html`** - Front card HTML/JavaScript
+- **`template_back.html`** - Back card HTML/JavaScript
+- **`template_css.css`** - Styling and font definitions
 
-Uses `|||` separator for multi-value fields to avoid conflicts with commas in Japanese text.
-
-**Example:**
-```
-日曜日は図書館に行きます。|||私は夏休みにプールに行った。
-```
-
-## Troubleshooting
-
-**Error: "unable to open database file"**
-- Make sure `Japanese_Core_1000_Vocab__Pitch_Accent.apkg` exists in the current directory
-- The script auto-extracts on first run
-
-**Want to force re-extraction?**
+After editing, regenerate:
 ```bash
-rm -rf deck_extracted
 python transform_deck.py
 ```
 
-**Testing without Anki:**
+## Verification
+
+Test the transformation without importing to Anki:
+
 ```bash
 python verify_transform.py
 ```
+
+## Project Structure
+
+```
+├── transform_deck.py          # Main transformation script
+├── verify_transform.py        # Field verification tool
+├── template_front.html        # Front card template
+├── template_back.html         # Back card template
+├── template_css.css           # Styling
+├── README.md                  # This file
+└── DEVELOPMENT.md            # Technical documentation
+```
+
+## Development
+
+See [DEVELOPMENT.md](DEVELOPMENT.md) for:
+- Field schema details
+- Conjugation mapping reference
+- JavaScript implementation details
+- Testing procedures
+- Troubleshooting guide
+
+## License
+
+For personal educational use. The original Japanese Core 1000 deck is subject to its own licensing terms.

@@ -119,66 +119,37 @@ def extract_sound_files(audio_field):
 
 
 def transform_note(fields):
-    """
-    Transform a single note by adding new fields and removing old ones.
-
-    Current fields (indices):
-    0: Index
-    1: Word
-    2: Transliteration
-    3: Meaning
-    4: Part of Speech
-    5: Example Sentence (OLD - will be removed)
-    6: Sentence Transliteration (OLD - will be removed)
-    7: Sentence Translation (OLD - will be removed)
-    8: Word Audio
-    9: Sentence Audio (OLD - will be removed)
-    10: Pitch Accent URL
-    11: Pitch Accent
-
-    New fields to add:
-    12: Example Sentences (||| separated)
-    13: Sentence Transliterations (||| separated)
-    14: Sentence Translations (||| separated)
-    15: Sentence Audio Files (||| separated)
-    16: Word Variants (||| separated)
-    17: Word Variants Pitch Accent (||| separated HTML)
-    18: Word Variant Meanings (||| separated)
-    """
-    # Split existing fields
+    """Transform a note: extract data, split multi-value fields, remove duplicates."""
     split_fields = fields.split(FIELD_SEP)
-
-    # Ensure we have all expected fields
     while len(split_fields) < 12:
         split_fields.append('')
 
-    # Extract data for new fields
+    # Extract multi-value data
     example_sentences = split_sentences(split_fields[5])
     sentence_transliterations = split_sentences(split_fields[6])
     sentence_translations = split_sentences(split_fields[7])
     sentence_audio_list = extract_sound_files(split_fields[9])
 
-    # Skip word audio (first audio file)
+    # Remove word audio from sentence audio list
     if sentence_audio_list and split_fields[8]:
         word_audio_files = extract_sound_files(split_fields[8])
-        # Remove word audio files from sentence audio list
         sentence_audio_list = [f for f in sentence_audio_list if f not in word_audio_files]
 
-    # Parse pitch accent table for variants
+    # Extract word variants from pitch accent table
     variants, variants_with_accent, variant_meanings = parse_pitch_accent_table(split_fields[11])
 
-    # Create new field list - REMOVE old duplicate fields (5-7, 9)
-    new_fields = split_fields[:5] + [  # Keep Index, Word, Transliteration, Meaning, Part of Speech
-        split_fields[8],                # Word Audio
-        split_fields[10],               # Pitch Accent URL
-        split_fields[11],               # Pitch Accent
-        DATA_SEP.join(example_sentences),                    # Example Sentences (new)
-        DATA_SEP.join(sentence_transliterations),            # Sentence Transliterations (new)
-        DATA_SEP.join(sentence_translations),                # Sentence Translations (new)
-        DATA_SEP.join(sentence_audio_list),                  # Sentence Audio Files (new)
-        DATA_SEP.join(variants),                             # Word Variants (new)
-        DATA_SEP.join(variants_with_accent),                 # Word Variants Pitch Accent (new)
-        DATA_SEP.join(variant_meanings),                     # Word Variant Meanings (new)
+    # Build new field list (removes old fields 5-7, 9)
+    new_fields = split_fields[:5] + [
+        split_fields[8],   # Word Audio
+        split_fields[10],  # Pitch Accent URL
+        split_fields[11],  # Pitch Accent
+        DATA_SEP.join(example_sentences),
+        DATA_SEP.join(sentence_transliterations),
+        DATA_SEP.join(sentence_translations),
+        DATA_SEP.join(sentence_audio_list),
+        DATA_SEP.join(variants),
+        DATA_SEP.join(variants_with_accent),
+        DATA_SEP.join(variant_meanings),
     ]
 
     return FIELD_SEP.join(new_fields)
