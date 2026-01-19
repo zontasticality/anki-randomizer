@@ -1,0 +1,100 @@
+.card {
+  font-family: "ヒラギノ角ゴ Pro W3", "Hiragino Kaku Gothic Pro", "Noto Sans JP", "Noto Sans CJK JP", Osaka, "メイリオ", Meiryo, "ＭＳ Ｐゴシック", "MS PGothic", "MS UI Gothic", sans-serif;
+  font-size: 44px;
+  text-align: var(--alignment, center);
+  writing-mode: var(--writing-mode, horizontal-tb);
+  text-orientation: upright;
+  color: black;
+  background-color: white;
+}
+
+img {
+  max-width: 300px;
+  max-height: 250px;
+}
+
+.mobile img {
+  max-width: 50vw;
+}
+
+/* Prevents the furigana from being selected */
+ruby > rt {
+  user-select: none;
+}
+
+/* This part defines the bold color. */
+b {
+  color: #5586cd;
+}
+
+/* Font face declarations */
+@font-face {
+  font-family: "Chigfont";
+  src: url("_chigfont.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Corporate Logo Rounded";
+  src: url("Corporate-Logo-Rounded.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Dejima Mincho R227";
+  src: url("_dejima-mincho-r227.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "HGRKK";
+  src: url("_hgrkk.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "JKG M 3";
+  src: url("JKG-M_3.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "mmrCensus v4 sh mif";
+  src: url("_mmrCensus.v4.sh.mif.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "M PLUS 2c Light";
+  src: url("_mplus-2c-light.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "N Chifont";
+  src: url("_n_chifont.ttf") format("truetype");
+  font-display: swap;
+}
+
+/* Style for JP field container with font fallbacks */
+.jp-random {
+  font-size: 42px;
+  line-height: 1.3;
+  font-family: "Chigfont", "Corporate Logo Rounded", "Dejima Mincho R227",
+               "HGRKK", "JKG M 3", "mmrCensus v4 sh mif", "M PLUS 2c Light",
+               "N Chifont", "Hiragino Kaku Gothic ProN", "Meiryo", "Yu Gothic", sans-serif;
+}
+
+/* Pitch accent styling */
+span.accent_plain {
+  border-top: solid 1px;
+  padding-top: 1px;
+}
+
+span.accent_top {
+  color: red;
+  border-top: solid red 1px;
+  padding-top: 1px;
+  background-image: url(_accent.png);
+  background-repeat: no-repeat;
+  background-position: right top;
+}
+
+.pitch_accent_table {
+  display: inline-table;
+  text-align: left;
+  border-spacing: 10px;
+}

@@ -8,11 +8,15 @@ import re
 import genanki
 import shutil
 import os
+import zipfile
 from bs4 import BeautifulSoup
 from pathlib import Path
 
 # Field separator in Anki notes
 FIELD_SEP = '\x1f'
+
+# Data separator for multiple values (use ||| to avoid conflicts with commas in sentences)
+DATA_SEP = '|||'
 
 # Comprehensive conjugation meaning mappings
 CONJUGATION_MEANINGS = {
@@ -116,7 +120,7 @@ def extract_sound_files(audio_field):
 
 def transform_note(fields):
     """
-    Transform a single note by adding new fields.
+    Transform a single note by adding new fields and removing old ones.
 
     Current fields (indices):
     0: Index
@@ -124,22 +128,22 @@ def transform_note(fields):
     2: Transliteration
     3: Meaning
     4: Part of Speech
-    5: Example Sentence
-    6: Sentence Transliteration
-    7: Sentence Translation
+    5: Example Sentence (OLD - will be removed)
+    6: Sentence Transliteration (OLD - will be removed)
+    7: Sentence Translation (OLD - will be removed)
     8: Word Audio
-    9: Sentence Audio
+    9: Sentence Audio (OLD - will be removed)
     10: Pitch Accent URL
     11: Pitch Accent
 
     New fields to add:
-    12: Example Sentences (comma-separated)
-    13: Sentence Transliterations (comma-separated)
-    14: Sentence Translations (comma-separated)
-    15: Sentence Audio Files (comma-separated)
-    16: Word Variants (comma-separated)
-    17: Word Variants Pitch Accent (comma-separated HTML)
-    18: Word Variant Meanings (comma-separated)
+    12: Example Sentences (||| separated)
+    13: Sentence Transliterations (||| separated)
+    14: Sentence Translations (||| separated)
+    15: Sentence Audio Files (||| separated)
+    16: Word Variants (||| separated)
+    17: Word Variants Pitch Accent (||| separated HTML)
+    18: Word Variant Meanings (||| separated)
     """
     # Split existing fields
     split_fields = fields.split(FIELD_SEP)
@@ -163,24 +167,39 @@ def transform_note(fields):
     # Parse pitch accent table for variants
     variants, variants_with_accent, variant_meanings = parse_pitch_accent_table(split_fields[11])
 
-    # Create new fields (comma-separated)
-    new_fields = split_fields[:12] + [
-        ','.join(example_sentences),                    # 12: Example Sentences
-        ','.join(sentence_transliterations),            # 13: Sentence Transliterations
-        ','.join(sentence_translations),                # 14: Sentence Translations
-        ','.join(sentence_audio_list),                  # 15: Sentence Audio Files
-        ','.join(variants),                             # 16: Word Variants
-        '|||'.join(variants_with_accent),               # 17: Word Variants Pitch Accent (using ||| as separator to avoid conflict with HTML)
-        ','.join(variant_meanings),                     # 18: Word Variant Meanings
+    # Create new field list - REMOVE old duplicate fields (5-7, 9)
+    new_fields = split_fields[:5] + [  # Keep Index, Word, Transliteration, Meaning, Part of Speech
+        split_fields[8],                # Word Audio
+        split_fields[10],               # Pitch Accent URL
+        split_fields[11],               # Pitch Accent
+        DATA_SEP.join(example_sentences),                    # Example Sentences (new)
+        DATA_SEP.join(sentence_transliterations),            # Sentence Transliterations (new)
+        DATA_SEP.join(sentence_translations),                # Sentence Translations (new)
+        DATA_SEP.join(sentence_audio_list),                  # Sentence Audio Files (new)
+        DATA_SEP.join(variants),                             # Word Variants (new)
+        DATA_SEP.join(variants_with_accent),                 # Word Variants Pitch Accent (new)
+        DATA_SEP.join(variant_meanings),                     # Word Variant Meanings (new)
     ]
 
     return FIELD_SEP.join(new_fields)
+
+
+def load_template(filename):
+    """Load template from external file."""
+    template_path = Path(__file__).parent / filename
+    with open(template_path, 'r', encoding='utf-8') as f:
+        return f.read()
 
 
 def create_model():
     """Create the Anki model with new fields and templates."""
 
     model_id = 1437620882056  # Different from original to avoid conflicts
+
+    # Load templates and CSS from external files
+    front_template = load_template('template_front.html')
+    back_template = load_template('template_back.html')
+    css = load_template('template_css.css')
 
     model = genanki.Model(
         model_id,
@@ -191,11 +210,7 @@ def create_model():
             {'name': 'Transliteration'},
             {'name': 'Meaning'},
             {'name': 'Part of Speech'},
-            {'name': 'Example Sentence'},
-            {'name': 'Sentence Transliteration'},
-            {'name': 'Sentence Translation'},
             {'name': 'Word Audio'},
-            {'name': 'Sentence Audio'},
             {'name': 'Pitch Accent URL'},
             {'name': 'Pitch Accent'},
             {'name': 'Example Sentences'},
@@ -209,165 +224,11 @@ def create_model():
         templates=[
             {
                 'name': 'Word -> Meaning (Randomized)',
-                'qfmt': '''<div id="word" lang="ja">
-{{Word}}
-<div style='font-size: 20px;' id="sentence"></div>
-</div>
-
-<script>
-(() => {
-  const F = ["Chigfont","Corporate Logo Rounded","Dejima Mincho R227","HGRKK","JKG M 3","mmrCensus v4 sh mif","M PLUS 2c Light","N Chifont"];
-  const pick = F[Math.floor(Math.random()*F.length)];
-  window._jpFont = pick;
-
-  try { localStorage.setItem('_jpFont_', pick); } catch(e){}
-
-  const el = document.getElementById('word');
-  if(el) { el.style.fontFamily = `'${pick}', sans-serif`; el.setAttribute('data-jp-font', pick); }
-})();
-
-var writingModes = ["horizontal-tb", "vertical-rl"];
-var alignments = ["center","right"];
-var randomWritingMode;
-var randomAlignment;
-
-if(globalThis.onUpdateHook) {
-  randomWritingMode = writingModes[Math.floor(Math.random() * writingModes.length)];
-  randomAlignment = alignments[Math.floor(Math.random() * alignments.length)];
-  document.documentElement.style.setProperty('--writing-mode', randomWritingMode);
-  document.documentElement.style.setProperty('--alignment', randomAlignment);
-}
-
-// Sentence randomization
-(() => {
-  const sentences = `{{Example Sentences}}`.split(',');
-  if (sentences.length > 0 && sentences[0]) {
-    const idx = Math.floor(Math.random() * sentences.length);
-    window._sentenceIdx = idx;
-    document.getElementById('sentence').textContent = sentences[idx];
-  }
-})();
-</script>''',
-                'afmt': '''<div lang="ja" id="furigana">
-<div class="shuffle" id="furigana-word">
-{{Word}}
-</div>
-
-{{#Pitch Accent}}
-    <br><div style='font-size: 24px' id="pitch-accent-display"></div>
-{{/Pitch Accent}}
-
-<div style='font-size: 25px; padding-bottom:20px' id="meaning-display">{{Meaning}}</div>
-<div style='font-size: 25px;' id="sentence-display"></div>
-<div style='font-size: 25px; padding-bottom:10px' id="sentence-meaning-display"></div>
-
-<div id="audio-display"></div>
-
-<script>
-(() => {
-  let pick = null;
-  try { pick = localStorage.getItem('_jpFont_'); } catch(e){}
-
-  const el = document.getElementById('furigana');
-  if(el) el.style.fontFamily = `'${pick}', sans-serif`;
-})();
-
-// Handle word variant randomization
-(() => {
-  const variants = `{{Word Variants}}`.split(',').filter(v => v.trim());
-  const variantAccents = `{{Word Variants Pitch Accent}}`.split('|||').filter(v => v.trim());
-  const variantMeanings = `{{Word Variant Meanings}}`.split(',');
-
-  if (variants.length > 0) {
-    // 50% chance to show variant
-    if (Math.random() < 0.5 && variants.length > 1) {
-      // Pick random variant (skip dictionary form at index 0)
-      const idx = Math.floor(Math.random() * (variants.length - 1)) + 1;
-
-      document.getElementById('furigana-word').textContent = variants[idx];
-
-      if (variantAccents[idx]) {
-        document.getElementById('pitch-accent-display').innerHTML = variantAccents[idx];
-      }
-
-      // Transform meaning based on template
-      const meaning = `{{Meaning}}`;
-      const template = variantMeanings[idx] || '';
-      if (template) {
-        const transformedMeaning = template.replace('_', meaning);
-        document.getElementById('meaning-display').textContent = transformedMeaning;
-      }
-    } else if (variantAccents.length > 0) {
-      // Show dictionary form pitch accent
-      document.getElementById('pitch-accent-display').innerHTML = variantAccents[0] || `{{Pitch Accent}}`;
-    }
-  }
-})();
-
-// Display selected sentence (from front)
-(() => {
-  const idx = window._sentenceIdx || 0;
-  const sentences = `{{Example Sentences}}`.split(',');
-  const transliterations = `{{Sentence Transliterations}}`.split(',');
-  const translations = `{{Sentence Translations}}`.split(',');
-  const audioFiles = `{{Sentence Audio Files}}`.split(',');
-
-  if (sentences[idx]) {
-    document.getElementById('sentence-display').textContent = sentences[idx];
-  }
-
-  if (transliterations[idx]) {
-    // Show transliteration in smaller text above translation
-    const transDiv = document.createElement('div');
-    transDiv.style.fontSize = '20px';
-    transDiv.style.color = '#666';
-    transDiv.textContent = transliterations[idx];
-    document.getElementById('sentence-meaning-display').appendChild(transDiv);
-  }
-
-  if (translations[idx]) {
-    document.getElementById('sentence-meaning-display').appendChild(document.createTextNode(translations[idx]));
-  }
-
-  // Add audio
-  const audioDiv = document.getElementById('audio-display');
-  if (audioFiles[idx]) {
-    audioDiv.innerHTML = `{{Word Audio}}` + `[sound:${audioFiles[idx]}]`;
-  } else {
-    audioDiv.innerHTML = `{{Word Audio}}`;
-  }
-})();
-</script>
-</div>''',
+                'qfmt': front_template,
+                'afmt': back_template,
             }
         ],
-        css='''.card {
- font-family: aozora mincho;
- font-size: 20px;
- text-align: center;
- color: black;
- background-color: white;
-}
-
-span.accent_plain{
-    border-top: solid 1px;
-    padding-top:1px;
-}
-
-span.accent_top{
-    color:red;
-    border-top: solid red 1px;
-    padding-top:1px;
-    background-image: url(_accent.png);
-    background-repeat: no-repeat;
-    background-position: right top;
-}
-
-.pitch_accent_table{
-	display: inline-table;
-	text-align: left;
-	border-spacing: 10px;
-}'''
+        css=css
     )
 
     return model
@@ -376,8 +237,33 @@ span.accent_top{
 def main():
     print("Starting deck transformation...")
 
+    # Extract the deck if not already extracted
+    input_deck = 'Japanese_Core_1000_Vocab__Pitch_Accent.apkg'
+    extract_dir = 'deck_extracted'
+    db_path = os.path.join(extract_dir, 'collection.anki2')
+
+    if not os.path.exists(input_deck):
+        print(f"Error: Input deck not found: {input_deck}")
+        print("Make sure you have the original deck file in the current directory.")
+        return
+
+    if not os.path.exists(db_path):
+        print(f"Extracting {input_deck}...")
+
+        # Clean up old extraction
+        if os.path.exists(extract_dir):
+            shutil.rmtree(extract_dir)
+
+        os.makedirs(extract_dir, exist_ok=True)
+
+        with zipfile.ZipFile(input_deck, 'r') as zip_ref:
+            zip_ref.extractall(extract_dir)
+
+        print(f"✓ Extracted to {extract_dir}/")
+    else:
+        print(f"Using existing extraction at {extract_dir}/")
+
     # Connect to database
-    db_path = 'deck_extracted/collection.anki2'
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
 
@@ -441,6 +327,10 @@ def main():
     package.write_to_file(output_file)
 
     print(f"✓ Deck transformation complete! Output: {output_file}")
+    print(f"\nChanges made:")
+    print(f"  • Changed separator from ',' to '|||' to avoid comma conflicts")
+    print(f"  • Removed duplicate fields: Example Sentence, Sentence Transliteration, Sentence Translation, Sentence Audio")
+    print(f"  • Templates loaded from: template_front.html, template_back.html, template_css.css")
 
     conn.close()
 

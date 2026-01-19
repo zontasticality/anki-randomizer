@@ -1,0 +1,60 @@
+<div id="word" lang="ja">
+{{Word}}
+<div style='font-size: 20px;' id="sentence"></div>
+</div>
+
+<script>
+// Font randomization
+(() => {
+  const F = ["Chigfont","Corporate Logo Rounded","Dejima Mincho R227","HGRKK","JKG M 3","mmrCensus v4 sh mif","M PLUS 2c Light","N Chifont"];
+  const pick = F[Math.floor(Math.random()*F.length)];
+  window._jpFont = pick;
+
+  try { localStorage.setItem('_jpFont_', pick); } catch(e){}
+
+  const el = document.getElementById('word');
+  if(el) {
+    el.style.fontFamily = `'${pick}', sans-serif`;
+    el.setAttribute('data-jp-font', pick);
+  }
+})();
+
+// Writing mode and alignment randomization
+(() => {
+  const writingModes = ["horizontal-tb", "vertical-rl"];
+  const alignments = ["center", "right"];
+
+  const randomWritingMode = writingModes[Math.floor(Math.random() * writingModes.length)];
+  const randomAlignment = alignments[Math.floor(Math.random() * alignments.length)];
+
+  // Store for back side
+  window._writingMode = randomWritingMode;
+  window._alignment = randomAlignment;
+
+  // Set CSS variables on document root
+  document.documentElement.style.setProperty('--writing-mode', randomWritingMode);
+  document.documentElement.style.setProperty('--alignment', randomAlignment);
+
+  try {
+    localStorage.setItem('_writingMode_', randomWritingMode);
+    localStorage.setItem('_alignment_', randomAlignment);
+  } catch(e){}
+})();
+
+// Sentence randomization
+(() => {
+  const sentencesRaw = `{{Example Sentences}}`;
+  if (!sentencesRaw || sentencesRaw.trim() === '') return;
+
+  const sentences = sentencesRaw.split('|||').filter(s => s.trim());
+  if (sentences.length === 0) return;
+
+  const idx = Math.floor(Math.random() * sentences.length);
+  window._sentenceIdx = idx;
+
+  const sentenceEl = document.getElementById('sentence');
+  if (sentenceEl) {
+    sentenceEl.textContent = sentences[idx];
+  }
+})();
+</script>

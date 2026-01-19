@@ -1,0 +1,148 @@
+<div lang="ja" id="furigana">
+<div class="shuffle" id="furigana-word">
+{{Word}}
+</div>
+
+{{#Pitch Accent}}
+    <br><div style='font-size: 24px' id="pitch-accent-display"></div>
+{{/Pitch Accent}}
+
+<div style='font-size: 25px; padding-bottom:20px' id="meaning-display">{{Meaning}}</div>
+<div style='font-size: 25px;' id="sentence-display"></div>
+<div style='font-size: 25px; padding-bottom:10px' id="sentence-meaning-display"></div>
+
+<div id="word-audio-display">{{Word Audio}}</div>
+<div id="sentence-audio-display"></div>
+
+</div>
+
+<script>
+// Restore font from front side
+(() => {
+  let pick = null;
+  try { pick = localStorage.getItem('_jpFont_'); } catch(e){}
+
+  const el = document.getElementById('furigana');
+  if(el && pick) el.style.fontFamily = `'${pick}', sans-serif`;
+})();
+
+// Restore writing mode and alignment
+(() => {
+  let writingMode = null;
+  let alignment = null;
+
+  try {
+    writingMode = localStorage.getItem('_writingMode_');
+    alignment = localStorage.getItem('_alignment_');
+  } catch(e){}
+
+  if (writingMode) {
+    document.documentElement.style.setProperty('--writing-mode', writingMode);
+  }
+  if (alignment) {
+    document.documentElement.style.setProperty('--alignment', alignment);
+  }
+})();
+
+// Handle word variant randomization
+(() => {
+  const variantsRaw = `{{Word Variants}}`;
+  const variantAccentsRaw = `{{Word Variants Pitch Accent}}`;
+  const variantMeaningsRaw = `{{Word Variant Meanings}}`;
+
+  // Parse variants
+  const variants = variantsRaw ? variantsRaw.split('|||').filter(v => v.trim()) : [];
+  const variantAccents = variantAccentsRaw ? variantAccentsRaw.split('|||').filter(v => v.trim()) : [];
+  const variantMeanings = variantMeaningsRaw ? variantMeaningsRaw.split('|||') : [];
+
+  if (variants.length === 0) {
+    // No variants, show dictionary form pitch accent
+    const pitchDisplay = document.getElementById('pitch-accent-display');
+    if (pitchDisplay && variantAccents.length > 0) {
+      pitchDisplay.innerHTML = variantAccents[0];
+    }
+    return;
+  }
+
+  // 50% chance to show variant
+  if (Math.random() < 0.5 && variants.length > 1) {
+    // Pick random variant (skip dictionary form at index 0)
+    const idx = Math.floor(Math.random() * (variants.length - 1)) + 1;
+
+    const wordDisplay = document.getElementById('furigana-word');
+    if (wordDisplay) {
+      wordDisplay.textContent = variants[idx];
+    }
+
+    const pitchDisplay = document.getElementById('pitch-accent-display');
+    if (pitchDisplay && variantAccents[idx]) {
+      pitchDisplay.innerHTML = variantAccents[idx];
+    }
+
+    // Transform meaning based on template
+    const meaning = `{{Meaning}}`;
+    const template = variantMeanings[idx] || '';
+    if (template && template.includes('_')) {
+      const transformedMeaning = template.replace('_', meaning);
+      const meaningDisplay = document.getElementById('meaning-display');
+      if (meaningDisplay) {
+        meaningDisplay.textContent = transformedMeaning;
+      }
+    }
+  } else {
+    // Show dictionary form pitch accent
+    const pitchDisplay = document.getElementById('pitch-accent-display');
+    if (pitchDisplay && variantAccents.length > 0) {
+      pitchDisplay.innerHTML = variantAccents[0];
+    }
+  }
+})();
+
+// Display selected sentence (from front)
+(() => {
+  const idx = window._sentenceIdx || 0;
+
+  const sentencesRaw = `{{Example Sentences}}`;
+  const transliterationsRaw = `{{Sentence Transliterations}}`;
+  const translationsRaw = `{{Sentence Translations}}`;
+  const audioFilesRaw = `{{Sentence Audio Files}}`;
+
+  const sentences = sentencesRaw ? sentencesRaw.split('|||').filter(s => s.trim()) : [];
+  const transliterations = transliterationsRaw ? transliterationsRaw.split('|||') : [];
+  const translations = translationsRaw ? translationsRaw.split('|||') : [];
+  const audioFiles = audioFilesRaw ? audioFilesRaw.split('|||').filter(s => s.trim()) : [];
+
+  // Display sentence
+  const sentenceDisplay = document.getElementById('sentence-display');
+  if (sentenceDisplay && sentences[idx]) {
+    sentenceDisplay.textContent = sentences[idx];
+  }
+
+  // Display transliteration and translation
+  const meaningDiv = document.getElementById('sentence-meaning-display');
+  if (meaningDiv) {
+    // Clear first
+    meaningDiv.innerHTML = '';
+
+    if (transliterations[idx] && transliterations[idx].trim()) {
+      const transDiv = document.createElement('div');
+      transDiv.style.fontSize = '20px';
+      transDiv.style.color = '#666';
+      transDiv.textContent = transliterations[idx].trim();
+      meaningDiv.appendChild(transDiv);
+    }
+
+    if (translations[idx] && translations[idx].trim()) {
+      const translationText = document.createTextNode(translations[idx].trim());
+      meaningDiv.appendChild(translationText);
+    }
+  }
+
+  // Display sentence audio
+  const sentenceAudioDiv = document.getElementById('sentence-audio-display');
+  if (sentenceAudioDiv && audioFiles[idx] && audioFiles[idx].trim()) {
+    const audioFileName = audioFiles[idx].trim();
+    sentenceAudioDiv.innerHTML = `[sound:${audioFileName}]`;
+  }
+})();
+</script>
