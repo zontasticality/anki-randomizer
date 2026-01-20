@@ -40,6 +40,17 @@ python transform_deck.py
 - Python 3.7+
 - Original deck: `Japanese_Core_1000_Vocab__Pitch_Accent.apkg` (in repository root)
 
+## Updating Already-Imported Decks
+
+If you've already imported the deck and want to get updates (bug fixes, new features):
+
+```bash
+# Close Anki first!
+python update_templates.py
+```
+
+This updates your card templates while preserving all study progress. See [UPDATE_GUIDE.md](UPDATE_GUIDE.md) for details.
+
 ## Customization
 
 Edit these files to customize the deck:
@@ -65,11 +76,13 @@ python verify_transform.py
 
 ```
 ├── transform_deck.py          # Main transformation script
+├── update_templates.py        # Update templates in existing collection
 ├── verify_transform.py        # Field verification tool
 ├── template_front.html        # Front card template
 ├── template_back.html         # Back card template
 ├── template_css.css           # Styling
 ├── README.md                  # This file
+├── UPDATE_GUIDE.md           # Deck update documentation
 └── DEVELOPMENT.md            # Technical documentation
 ```
 

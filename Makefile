@@ -1,4 +1,4 @@
-.PHONY: help setup transform verify clean
+.PHONY: help setup transform verify update clean
 
 help:
 	@echo "Anki Deck Randomizer - Available commands:"
@@ -6,6 +6,7 @@ help:
 	@echo "  make setup      - Set up Python virtual environment and install dependencies"
 	@echo "  make transform  - Transform the deck (creates Japanese_Core_1000_Randomized.apkg)"
 	@echo "  make verify     - Verify the transformed deck without importing to Anki"
+	@echo "  make update     - Update templates in existing Anki collection (preserves progress)"
 	@echo "  make clean      - Remove temporary files and generated deck"
 	@echo ""
 
@@ -30,6 +31,11 @@ verify:
 		exit 1; \
 	fi
 	.venv/bin/python verify_transform.py
+
+update:
+	@echo "⚠️  Make sure Anki is closed before continuing!"
+	@read -p "Press Enter to continue or Ctrl+C to cancel..."
+	python update_templates.py
 
 clean:
 	rm -rf deck_extracted/ test_deck/

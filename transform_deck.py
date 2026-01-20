@@ -55,12 +55,89 @@ def extract_text_from_spans(soup_element):
     return ''.join([char.get_text() for char in chars])
 
 
-def parse_pitch_accent_table(html_table):
+def add_kanji_to_variants(word, transliteration, variants):
+    """
+    Replace hiragana stems in variants with kanji from the base word.
+
+    Handles both verbs and i-adjectives:
+    - Verbs: 行く (いく) → 行きます, 行って
+    - i-Adjectives: 多い (おおい) → 多くて, 多かった (removes final い)
+
+    Args:
+        word: The base word with kanji (e.g., "行く" or "多い")
+        transliteration: The full hiragana reading (e.g., "いく" or "おおい")
+        variants: List of variant forms in hiragana (e.g., ["いく", "いきます", ...])
+
+    Returns:
+        List of variants with kanji stems where applicable
+    """
+    if not word or not transliteration or not variants:
+        return variants
+
+    # Remove any extra whitespace
+    word = word.strip()
+    transliteration = transliteration.strip()
+
+    # If the word is all kana (no kanji), return variants as-is
+    if word == transliteration:
+        return variants
+
+    # Check if this is an i-adjective (ends with い in both word and transliteration)
+    is_i_adjective = word.endswith('い') and transliteration.endswith('い') and len(transliteration) > 1
+
+    result = []
+
+    for variant in variants:
+        if is_i_adjective:
+            # For i-adjectives, the stem excludes the final い
+            stem_transliteration = transliteration[:-1]  # Remove final い
+            stem_word = word[:-1]  # Remove final い
+
+            # Check if variant starts with the stem (without い)
+            if variant.startswith(stem_transliteration):
+                # Replace stem with kanji stem, append the conjugation ending
+                variant_with_kanji = stem_word + variant[len(stem_transliteration):]
+                result.append(variant_with_kanji)
+            elif variant == transliteration:
+                # Dictionary form - keep the full word with い
+                result.append(word)
+            else:
+                # Doesn't match expected pattern, keep as-is
+                result.append(variant)
+        else:
+            # For verbs and other words, find the longest common prefix
+            common_prefix_len = 0
+            for i in range(min(len(transliteration), len(variant))):
+                if transliteration[i] == variant[i]:
+                    common_prefix_len = i + 1
+                else:
+                    break
+
+            if common_prefix_len > 0:
+                # Extract the kanji part from the word that corresponds to the common prefix
+                kanji_prefix = word[:common_prefix_len]
+
+                # Replace the hiragana prefix with the kanji prefix
+                variant_with_kanji = kanji_prefix + variant[common_prefix_len:]
+                result.append(variant_with_kanji)
+            else:
+                # No common prefix, keep as-is
+                result.append(variant)
+
+    return result
+
+
+def parse_pitch_accent_table(html_table, word='', transliteration=''):
     """
     Parse the pitch accent HTML table to extract word variants.
 
+    Args:
+        html_table: HTML table containing pitch accent and conjugations
+        word: Base word with kanji (used to add kanji to variants)
+        transliteration: Hiragana reading of base word
+
     Returns:
-        variants: List of variant forms (plain text)
+        variants: List of variant forms (with kanji where applicable)
         variants_with_accent: List of variant forms with pitch accent HTML
         variant_meanings: List of meaning templates for each variant
     """
@@ -100,6 +177,9 @@ def parse_pitch_accent_table(html_table):
             variants_with_accent.append(variant_html)
             variant_meanings.append(meaning_template)
 
+    # Add kanji to variants where applicable
+    variants = add_kanji_to_variants(word, transliteration, variants)
+
     return variants, variants_with_accent, variant_meanings
 
 
@@ -136,7 +216,12 @@ def transform_note(fields):
         sentence_audio_list = [f for f in sentence_audio_list if f not in word_audio_files]
 
     # Extract word variants from pitch accent table
-    variants, variants_with_accent, variant_meanings = parse_pitch_accent_table(split_fields[11])
+    # Pass word and transliteration to add kanji to variants
+    variants, variants_with_accent, variant_meanings = parse_pitch_accent_table(
+        split_fields[11],
+        word=split_fields[1],
+        transliteration=split_fields[2]
+    )
 
     # Build new field list (removes old fields 5-7, 9)
     new_fields = split_fields[:5] + [
@@ -265,11 +350,12 @@ def main():
         # Split into list for genanki
         field_list = new_flds.split(FIELD_SEP)
 
-        # Create genanki note
+        # Create genanki note with proper due number (1-indexed for new cards)
         note = genanki.Note(
             model=model,
             fields=field_list,
             guid=guid,
+            due=i + 1,  # Set due to card order (1, 2, 3, ...)
         )
 
         deck.add_note(note)

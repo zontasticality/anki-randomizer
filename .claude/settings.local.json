@@ -8,7 +8,8 @@
       "Bash(python:*)",
       "Bash(unzip:*)",
       "Bash(ls:*)",
-      "Bash(cat:*)"
+      "Bash(cat:*)",
+      "Bash(.venv/bin/python:*)"
     ]
   }
 }

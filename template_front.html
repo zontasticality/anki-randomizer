@@ -20,25 +20,66 @@
 })();
 
 // Writing mode and alignment randomization
+// Only 2 positions: top-middle (horizontal) or right-middle (vertical)
 (() => {
-  const writingModes = ["horizontal-tb", "vertical-rl"];
-  const alignments = ["center", "right"];
+  const positions = [
+    { writingMode: "horizontal-tb", alignment: "center", justify: "center", alignItems: "flex-start" },  // top-middle, left-to-right
+    { writingMode: "vertical-rl", alignment: "right", justify: "flex-end", alignItems: "center" }         // right-middle, top-to-bottom
+  ];
 
-  const randomWritingMode = writingModes[Math.floor(Math.random() * writingModes.length)];
-  const randomAlignment = alignments[Math.floor(Math.random() * alignments.length)];
+  const randomPosition = positions[Math.floor(Math.random() * positions.length)];
 
   // Store for back side
-  window._writingMode = randomWritingMode;
-  window._alignment = randomAlignment;
+  window._writingMode = randomPosition.writingMode;
+  window._alignment = randomPosition.alignment;
+  window._justify = randomPosition.justify;
+  window._alignItems = randomPosition.alignItems;
 
   // Set CSS variables on document root
-  document.documentElement.style.setProperty('--writing-mode', randomWritingMode);
-  document.documentElement.style.setProperty('--alignment', randomAlignment);
+  document.documentElement.style.setProperty('--writing-mode', randomPosition.writingMode);
+  document.documentElement.style.setProperty('--alignment', randomPosition.alignment);
+  document.documentElement.style.setProperty('--justify', randomPosition.justify);
+  document.documentElement.style.setProperty('--align-items', randomPosition.alignItems);
 
   try {
-    localStorage.setItem('_writingMode_', randomWritingMode);
-    localStorage.setItem('_alignment_', randomAlignment);
+    localStorage.setItem('_writingMode_', randomPosition.writingMode);
+    localStorage.setItem('_alignment_', randomPosition.alignment);
+    localStorage.setItem('_justify_', randomPosition.justify);
+    localStorage.setItem('_alignItems_', randomPosition.alignItems);
   } catch(e){}
+})();
+
+// Word variant randomization
+(() => {
+  const variantsRaw = `{{Word Variants}}`;
+  const variants = variantsRaw ? variantsRaw.split('|||').filter(v => v.trim()) : [];
+
+  let selectedVariantIdx = 0;
+  let showVariant = false;
+
+  if (variants.length > 1) {
+    // 50% chance to show variant
+    showVariant = Math.random() < 0.5;
+    if (showVariant) {
+      // Pick random variant (skip dictionary form at index 0)
+      selectedVariantIdx = Math.floor(Math.random() * (variants.length - 1)) + 1;
+    }
+  }
+
+  // Store for back side
+  window._variantIdx = selectedVariantIdx;
+  window._showVariant = showVariant;
+
+  try {
+    localStorage.setItem('_variantIdx_', selectedVariantIdx.toString());
+    localStorage.setItem('_showVariant_', showVariant.toString());
+  } catch(e){}
+
+  // Update display if showing variant
+  const wordEl = document.getElementById('word');
+  if (wordEl && showVariant && variants[selectedVariantIdx]) {
+    wordEl.textContent = variants[selectedVariantIdx];
+  }
 })();
 
 // Sentence randomization
@@ -51,6 +92,10 @@
 
   const idx = Math.floor(Math.random() * sentences.length);
   window._sentenceIdx = idx;
+
+  try {
+    localStorage.setItem('_sentenceIdx_', idx.toString());
+  } catch(e){}
 
   const sentenceEl = document.getElementById('sentence');
   if (sentenceEl) {

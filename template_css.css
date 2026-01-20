@@ -6,6 +6,10 @@
   text-orientation: upright;
   color: black;
   background-color: white;
+  display: flex;
+  justify-content: var(--justify, center);
+  align-items: var(--align-items, center);
+  min-height: 100vh;
 }
 
 img {

@@ -30,10 +30,14 @@
 (() => {
   let writingMode = null;
   let alignment = null;
+  let justify = null;
+  let alignItems = null;
 
   try {
     writingMode = localStorage.getItem('_writingMode_');
     alignment = localStorage.getItem('_alignment_');
+    justify = localStorage.getItem('_justify_');
+    alignItems = localStorage.getItem('_alignItems_');
   } catch(e){}
 
   if (writingMode) {
@@ -42,9 +46,15 @@
   if (alignment) {
     document.documentElement.style.setProperty('--alignment', alignment);
   }
+  if (justify) {
+    document.documentElement.style.setProperty('--justify', justify);
+  }
+  if (alignItems) {
+    document.documentElement.style.setProperty('--align-items', alignItems);
+  }
 })();
 
-// Handle word variant randomization
+// Handle word variant display using selection from front side
 (() => {
   const variantsRaw = `{{Word Variants}}`;
   const variantAccentsRaw = `{{Word Variants Pitch Accent}}`;
@@ -55,33 +65,37 @@
   const variantAccents = variantAccentsRaw ? variantAccentsRaw.split('|||').filter(v => v.trim()) : [];
   const variantMeanings = variantMeaningsRaw ? variantMeaningsRaw.split('|||') : [];
 
-  if (variants.length === 0) {
-    // No variants, show dictionary form pitch accent
-    const pitchDisplay = document.getElementById('pitch-accent-display');
-    if (pitchDisplay && variantAccents.length > 0) {
-      pitchDisplay.innerHTML = variantAccents[0];
-    }
-    return;
-  }
+  // Restore variant selection from front side
+  let variantIdx = 0;
+  let showVariant = false;
 
-  // 50% chance to show variant
-  if (Math.random() < 0.5 && variants.length > 1) {
-    // Pick random variant (skip dictionary form at index 0)
-    const idx = Math.floor(Math.random() * (variants.length - 1)) + 1;
+  try {
+    const storedIdx = localStorage.getItem('_variantIdx_');
+    const storedShow = localStorage.getItem('_showVariant_');
+    if (storedIdx !== null) variantIdx = parseInt(storedIdx, 10);
+    if (storedShow !== null) showVariant = storedShow === 'true';
+  } catch(e){}
 
+  // Use window fallback if localStorage fails
+  if (window._variantIdx !== undefined) variantIdx = window._variantIdx;
+  if (window._showVariant !== undefined) showVariant = window._showVariant;
+
+  const pitchDisplay = document.getElementById('pitch-accent-display');
+
+  if (showVariant && variants.length > variantIdx && variantIdx > 0) {
+    // Show selected variant
     const wordDisplay = document.getElementById('furigana-word');
     if (wordDisplay) {
-      wordDisplay.textContent = variants[idx];
+      wordDisplay.textContent = variants[variantIdx];
     }
 
-    const pitchDisplay = document.getElementById('pitch-accent-display');
-    if (pitchDisplay && variantAccents[idx]) {
-      pitchDisplay.innerHTML = variantAccents[idx];
+    if (pitchDisplay && variantAccents[variantIdx]) {
+      pitchDisplay.innerHTML = variantAccents[variantIdx];
     }
 
     // Transform meaning based on template
     const meaning = `{{Meaning}}`;
-    const template = variantMeanings[idx] || '';
+    const template = variantMeanings[variantIdx] || '';
     if (template && template.includes('_')) {
       const transformedMeaning = template.replace('_', meaning);
       const meaningDisplay = document.getElementById('meaning-display');
@@ -91,7 +105,6 @@
     }
   } else {
     // Show dictionary form pitch accent
-    const pitchDisplay = document.getElementById('pitch-accent-display');
     if (pitchDisplay && variantAccents.length > 0) {
       pitchDisplay.innerHTML = variantAccents[0];
     }
@@ -100,15 +113,20 @@
 
 // Display selected sentence (from front)
 (() => {
-  const idx = window._sentenceIdx || 0;
+  let idx = 0;
+  try {
+    const storedIdx = localStorage.getItem('_sentenceIdx_');
+    if (storedIdx !== null) idx = parseInt(storedIdx, 10);
+  } catch(e){}
+
+  // Use window fallback if localStorage fails
+  if (window._sentenceIdx !== undefined) idx = window._sentenceIdx;
 
   const sentencesRaw = `{{Example Sentences}}`;
-  const transliterationsRaw = `{{Sentence Transliterations}}`;
   const translationsRaw = `{{Sentence Translations}}`;
   const audioFilesRaw = `{{Sentence Audio Files}}`;
 
   const sentences = sentencesRaw ? sentencesRaw.split('|||').filter(s => s.trim()) : [];
-  const transliterations = transliterationsRaw ? transliterationsRaw.split('|||') : [];
   const translations = translationsRaw ? translationsRaw.split('|||') : [];
   const audioFiles = audioFilesRaw ? audioFilesRaw.split('|||').filter(s => s.trim()) : [];
 
@@ -118,24 +136,10 @@
     sentenceDisplay.textContent = sentences[idx];
   }
 
-  // Display transliteration and translation
+  // Display translation
   const meaningDiv = document.getElementById('sentence-meaning-display');
-  if (meaningDiv) {
-    // Clear first
-    meaningDiv.innerHTML = '';
-
-    if (transliterations[idx] && transliterations[idx].trim()) {
-      const transDiv = document.createElement('div');
-      transDiv.style.fontSize = '20px';
-      transDiv.style.color = '#666';
-      transDiv.textContent = transliterations[idx].trim();
-      meaningDiv.appendChild(transDiv);
-    }
-
-    if (translations[idx] && translations[idx].trim()) {
-      const translationText = document.createTextNode(translations[idx].trim());
-      meaningDiv.appendChild(translationText);
-    }
+  if (meaningDiv && translations[idx] && translations[idx].trim()) {
+    meaningDiv.textContent = translations[idx].trim();
   }
 
   // Display sentence audio
