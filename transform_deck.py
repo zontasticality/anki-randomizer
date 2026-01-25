@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Transform Anki Japanese Core 1000 deck to add randomization fields.
+Transform Anki Japanese Core 1000-6000 decks to add randomization fields.
+Combines all 6 decks into a single 6000-card deck.
 """
 
 import sqlite3
@@ -17,6 +18,16 @@ FIELD_SEP = '\x1f'
 
 # Data separator for multiple values (use ||| to avoid conflicts with commas in sentences)
 DATA_SEP = '|||'
+
+# Input deck files (each contains 1000 cards)
+INPUT_DECKS = [
+    'Japanese_Core_1000_Vocab__Pitch_Accent.apkg',
+    'Japanese_Core_2000_Vocab__Pitch_Accent.apkg',
+    'Japanese_Core_3000_Vocab__Pitch_Accent.apkg',
+    'Japanese_Core_4000_Vocab__Pitch_Accent.apkg',
+    'Japanese_Core_5000_Vocab__Pitch_Accent.apkg',
+    'Japanese_Core_6000_Vocab__Pitch_Accent.apkg',
+]
 
 # Comprehensive conjugation meaning mappings
 CONJUGATION_MEANINGS = {
@@ -62,50 +73,33 @@ def add_kanji_to_variants(word, transliteration, variants):
     Handles both verbs and i-adjectives:
     - Verbs: 行く (いく) → 行きます, 行って
     - i-Adjectives: 多い (おおい) → 多くて, 多かった (removes final い)
-
-    Args:
-        word: The base word with kanji (e.g., "行く" or "多い")
-        transliteration: The full hiragana reading (e.g., "いく" or "おおい")
-        variants: List of variant forms in hiragana (e.g., ["いく", "いきます", ...])
-
-    Returns:
-        List of variants with kanji stems where applicable
     """
     if not word or not transliteration or not variants:
         return variants
 
-    # Remove any extra whitespace
     word = word.strip()
     transliteration = transliteration.strip()
 
-    # If the word is all kana (no kanji), return variants as-is
     if word == transliteration:
         return variants
 
-    # Check if this is an i-adjective (ends with い in both word and transliteration)
     is_i_adjective = word.endswith('い') and transliteration.endswith('い') and len(transliteration) > 1
 
     result = []
 
     for variant in variants:
         if is_i_adjective:
-            # For i-adjectives, the stem excludes the final い
-            stem_transliteration = transliteration[:-1]  # Remove final い
-            stem_word = word[:-1]  # Remove final い
+            stem_transliteration = transliteration[:-1]
+            stem_word = word[:-1]
 
-            # Check if variant starts with the stem (without い)
             if variant.startswith(stem_transliteration):
-                # Replace stem with kanji stem, append the conjugation ending
                 variant_with_kanji = stem_word + variant[len(stem_transliteration):]
                 result.append(variant_with_kanji)
             elif variant == transliteration:
-                # Dictionary form - keep the full word with い
                 result.append(word)
             else:
-                # Doesn't match expected pattern, keep as-is
                 result.append(variant)
         else:
-            # For verbs and other words, find the longest common prefix
             common_prefix_len = 0
             for i in range(min(len(transliteration), len(variant))):
                 if transliteration[i] == variant[i]:
@@ -114,33 +108,17 @@ def add_kanji_to_variants(word, transliteration, variants):
                     break
 
             if common_prefix_len > 0:
-                # Extract the kanji part from the word that corresponds to the common prefix
                 kanji_prefix = word[:common_prefix_len]
-
-                # Replace the hiragana prefix with the kanji prefix
                 variant_with_kanji = kanji_prefix + variant[common_prefix_len:]
                 result.append(variant_with_kanji)
             else:
-                # No common prefix, keep as-is
                 result.append(variant)
 
     return result
 
 
 def parse_pitch_accent_table(html_table, word='', transliteration=''):
-    """
-    Parse the pitch accent HTML table to extract word variants.
-
-    Args:
-        html_table: HTML table containing pitch accent and conjugations
-        word: Base word with kanji (used to add kanji to variants)
-        transliteration: Hiragana reading of base word
-
-    Returns:
-        variants: List of variant forms (with kanji where applicable)
-        variants_with_accent: List of variant forms with pitch accent HTML
-        variant_meanings: List of meaning templates for each variant
-    """
+    """Parse the pitch accent HTML table to extract word variants."""
     if not html_table or '<table' not in html_table:
         return [], [], []
 
@@ -159,17 +137,10 @@ def parse_pitch_accent_table(html_table, word='', transliteration=''):
         cells = row.find_all('td')
         if len(cells) >= 2:
             conjugation_type = cells[0].get_text().strip()
-
-            # Extract plain text variant
             variant_text = extract_text_from_spans(cells[1])
-
-            # Get the HTML for pitch accent (the entire second cell content)
             variant_html = str(cells[1])
-
-            # Get the meaning template
             meaning_template = CONJUGATION_MEANINGS.get(conjugation_type, '')
 
-            # Skip dictionary form if it's the only entry (nouns, pronouns, etc.)
             if conjugation_type == 'dictionary form' and len(rows) == 1:
                 continue
 
@@ -177,7 +148,6 @@ def parse_pitch_accent_table(html_table, word='', transliteration=''):
             variants_with_accent.append(variant_html)
             variant_meanings.append(meaning_template)
 
-    # Add kanji to variants where applicable
     variants = add_kanji_to_variants(word, transliteration, variants)
 
     return variants, variants_with_accent, variant_meanings
@@ -216,22 +186,24 @@ def transform_note(fields):
         sentence_audio_list = [f for f in sentence_audio_list if f not in word_audio_files]
 
     # Extract word variants from pitch accent table
-    # Pass word and transliteration to add kanji to variants
     variants, variants_with_accent, variant_meanings = parse_pitch_accent_table(
         split_fields[11],
         word=split_fields[1],
         transliteration=split_fields[2]
     )
 
+    # Store audio as plain filenames (NOT [sound:] tags) for new Audio() playback
+    # This avoids Anki's auto-play queue which plays ALL [sound:] tags
+
     # Build new field list (removes old fields 5-7, 9)
     new_fields = split_fields[:5] + [
-        split_fields[8],   # Word Audio
+        split_fields[8],   # Word Audio (keep [sound:] for Anki's native handling)
         split_fields[10],  # Pitch Accent URL
         split_fields[11],  # Pitch Accent
         DATA_SEP.join(example_sentences),
         DATA_SEP.join(sentence_transliterations),
         DATA_SEP.join(sentence_translations),
-        DATA_SEP.join(sentence_audio_list),
+        DATA_SEP.join(sentence_audio_list),  # Plain filenames for new Audio()
         DATA_SEP.join(variants),
         DATA_SEP.join(variants_with_accent),
         DATA_SEP.join(variant_meanings),
@@ -250,9 +222,8 @@ def load_template(filename):
 def create_model():
     """Create the Anki model with new fields and templates."""
 
-    model_id = 1437620882056  # Different from original to avoid conflicts
+    model_id = 1437620882056
 
-    # Load templates and CSS from external files
     front_template = load_template('template_front.html')
     back_template = load_template('template_back.html')
     css = load_template('template_css.css')
@@ -290,106 +261,118 @@ def create_model():
     return model
 
 
+def extract_deck(deck_path, extract_dir):
+    """Extract a deck to a directory."""
+    if os.path.exists(extract_dir):
+        shutil.rmtree(extract_dir)
+    os.makedirs(extract_dir, exist_ok=True)
+
+    with zipfile.ZipFile(deck_path, 'r') as zip_ref:
+        zip_ref.extractall(extract_dir)
+
+    return os.path.join(extract_dir, 'collection.anki2')
+
+
 def main():
     print("Starting deck transformation...")
+    print(f"Processing {len(INPUT_DECKS)} decks to create 6000-card combined deck\n")
 
-    # Extract the deck if not already extracted
-    input_deck = 'Japanese_Core_1000_Vocab__Pitch_Accent.apkg'
-    extract_dir = 'deck_extracted'
-    db_path = os.path.join(extract_dir, 'collection.anki2')
-
-    if not os.path.exists(input_deck):
-        print(f"Error: Input deck not found: {input_deck}")
-        print("Make sure you have the original deck file in the current directory.")
+    # Check all input decks exist
+    missing = [d for d in INPUT_DECKS if not os.path.exists(d)]
+    if missing:
+        print("Error: Missing input deck files:")
+        for m in missing:
+            print(f"  - {m}")
         return
-
-    if not os.path.exists(db_path):
-        print(f"Extracting {input_deck}...")
-
-        # Clean up old extraction
-        if os.path.exists(extract_dir):
-            shutil.rmtree(extract_dir)
-
-        os.makedirs(extract_dir, exist_ok=True)
-
-        with zipfile.ZipFile(input_deck, 'r') as zip_ref:
-            zip_ref.extractall(extract_dir)
-
-        print(f"✓ Extracted to {extract_dir}/")
-    else:
-        print(f"Using existing extraction at {extract_dir}/")
-
-    # Connect to database
-    conn = sqlite3.connect(db_path)
-    cursor = conn.cursor()
-
-    # Get model info
-    cursor.execute("SELECT models, decks FROM col")
-    col_data = cursor.fetchone()
-
-    # Get all notes
-    cursor.execute("SELECT id, guid, mid, mod, usn, tags, flds, sfld, csum, flags, data FROM notes")
-    notes = cursor.fetchall()
-
-    print(f"Found {len(notes)} notes to transform")
 
     # Create new model
     model = create_model()
 
     # Create new deck
     deck_id = 2137620882055
-    deck = genanki.Deck(deck_id, 'Japanese Core 1000 Vocab (Randomized)')
+    deck = genanki.Deck(deck_id, 'Japanese Core 6000 Vocab (Randomized)')
 
-    # Transform notes
-    for i, note_data in enumerate(notes):
-        note_id, guid, mid, mod, usn, tags, flds, sfld, csum, flags, data = note_data
+    all_media_files = []
+    total_notes = 0
+    seen_guids = set()
 
-        # Transform fields
-        new_flds = transform_note(flds)
+    for deck_idx, input_deck in enumerate(INPUT_DECKS):
+        deck_num = (deck_idx + 1) * 1000
+        print(f"Processing {input_deck}...")
 
-        # Split into list for genanki
-        field_list = new_flds.split(FIELD_SEP)
+        extract_dir = f'deck_extracted_{deck_num}'
+        db_path = extract_deck(input_deck, extract_dir)
 
-        # Create genanki note with proper due number (1-indexed for new cards)
-        note = genanki.Note(
-            model=model,
-            fields=field_list,
-            guid=guid,
-            due=i + 1,  # Set due to card order (1, 2, 3, ...)
-        )
+        # Connect to database
+        conn = sqlite3.connect(db_path)
+        cursor = conn.cursor()
 
-        deck.add_note(note)
+        # Get all notes
+        cursor.execute("SELECT id, guid, mid, mod, usn, tags, flds, sfld, csum, flags, data FROM notes")
+        notes = cursor.fetchall()
 
-        if (i + 1) % 100 == 0:
-            print(f"Processed {i + 1}/{len(notes)} notes")
+        print(f"  Found {len(notes)} notes")
 
-    # Copy media files
-    print("Copying media files...")
-    media_dir = 'deck_extracted'
-    media_files = []
+        # Transform notes
+        for i, note_data in enumerate(notes):
+            note_id, guid, mid, mod, usn, tags, flds, sfld, csum, flags, data = note_data
 
-    # Get all numbered media files
-    for f in os.listdir(media_dir):
-        if f.isdigit() or f == '_accent.png':
-            media_files.append(os.path.join(media_dir, f))
+            # Skip duplicates (in case decks overlap)
+            if guid in seen_guids:
+                continue
+            seen_guids.add(guid)
 
-    print(f"Found {len(media_files)} media files")
+            # Transform fields
+            new_flds = transform_note(flds)
+
+            # Split into list for genanki
+            field_list = new_flds.split(FIELD_SEP)
+
+            # Create genanki note with proper due number
+            note = genanki.Note(
+                model=model,
+                fields=field_list,
+                guid=guid,
+                due=total_notes + 1,
+            )
+
+            deck.add_note(note)
+            total_notes += 1
+
+        # Collect media files
+        for f in os.listdir(extract_dir):
+            filepath = os.path.join(extract_dir, f)
+            if os.path.isfile(filepath) and (f.isdigit() or f.endswith('.png')):
+                all_media_files.append(filepath)
+
+        conn.close()
+        print(f"  ✓ Processed, total notes so far: {total_notes}")
+
+    print(f"\nTotal unique notes: {total_notes}")
+    print(f"Total media files: {len(all_media_files)}")
 
     # Create package and write
-    output_file = 'Japanese_Core_1000_Randomized.apkg'
+    output_file = 'Japanese_Core_6000_Randomized.apkg'
     print(f"Writing deck to {output_file}...")
 
     package = genanki.Package(deck)
-    package.media_files = media_files
+    package.media_files = all_media_files
     package.write_to_file(output_file)
 
-    print(f"✓ Deck transformation complete! Output: {output_file}")
-    print(f"\nChanges made:")
-    print(f"  • Changed separator from ',' to '|||' to avoid comma conflicts")
-    print(f"  • Removed duplicate fields: Example Sentence, Sentence Transliteration, Sentence Translation, Sentence Audio")
-    print(f"  • Templates loaded from: template_front.html, template_back.html, template_css.css")
+    # Cleanup extracted directories
+    print("Cleaning up temporary files...")
+    for deck_idx in range(len(INPUT_DECKS)):
+        deck_num = (deck_idx + 1) * 1000
+        extract_dir = f'deck_extracted_{deck_num}'
+        if os.path.exists(extract_dir):
+            shutil.rmtree(extract_dir)
 
-    conn.close()
+    print(f"\n✓ Deck transformation complete! Output: {output_file}")
+    print(f"\nDeck contains {total_notes} cards with:")
+    print(f"  • Randomized sentence selection (changes daily)")
+    print(f"  • 50% chance of conjugated word variants")
+    print(f"  • Random font and layout on front side")
+    print(f"  • Proper kanji in verb/adjective conjugations")
 
 
 if __name__ == '__main__':

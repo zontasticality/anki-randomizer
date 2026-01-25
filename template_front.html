@@ -1,5 +1,5 @@
-<div id="word" lang="ja">
-{{Word}}
+<div id="card-content" lang="ja">
+<div id="word">{{Word}}</div>
 <div style='font-size: 20px;' id="sentence"></div>
 </div>
 
@@ -7,46 +7,28 @@
 // Font randomization
 (() => {
   const F = ["Chigfont","Corporate Logo Rounded","Dejima Mincho R227","HGRKK","JKG M 3","mmrCensus v4 sh mif","M PLUS 2c Light","N Chifont"];
-  const pick = F[Math.floor(Math.random()*F.length)];
-  window._jpFont = pick;
+  const pick = F[Math.floor(Math.random() * F.length)];
 
   try { localStorage.setItem('_jpFont_', pick); } catch(e){}
 
-  const el = document.getElementById('word');
-  if(el) {
-    el.style.fontFamily = `'${pick}', sans-serif`;
-    el.setAttribute('data-jp-font', pick);
-  }
+  const el = document.getElementById('card-content');
+  if(el) el.style.fontFamily = `'${pick}', sans-serif`;
 })();
 
 // Writing mode and alignment randomization
 // Only 2 positions: top-middle (horizontal) or right-middle (vertical)
 (() => {
   const positions = [
-    { writingMode: "horizontal-tb", alignment: "center", justify: "center", alignItems: "flex-start" },  // top-middle, left-to-right
-    { writingMode: "vertical-rl", alignment: "right", justify: "flex-end", alignItems: "center" }         // right-middle, top-to-bottom
+    { writingMode: "horizontal-tb", alignment: "center", justify: "center", alignItems: "flex-start" },
+    { writingMode: "vertical-rl", alignment: "right", justify: "center", alignItems: "flex-end" }
   ];
 
-  const randomPosition = positions[Math.floor(Math.random() * positions.length)];
+  const pos = positions[Math.floor(Math.random() * positions.length)];
 
-  // Store for back side
-  window._writingMode = randomPosition.writingMode;
-  window._alignment = randomPosition.alignment;
-  window._justify = randomPosition.justify;
-  window._alignItems = randomPosition.alignItems;
-
-  // Set CSS variables on document root
-  document.documentElement.style.setProperty('--writing-mode', randomPosition.writingMode);
-  document.documentElement.style.setProperty('--alignment', randomPosition.alignment);
-  document.documentElement.style.setProperty('--justify', randomPosition.justify);
-  document.documentElement.style.setProperty('--align-items', randomPosition.alignItems);
-
-  try {
-    localStorage.setItem('_writingMode_', randomPosition.writingMode);
-    localStorage.setItem('_alignment_', randomPosition.alignment);
-    localStorage.setItem('_justify_', randomPosition.justify);
-    localStorage.setItem('_alignItems_', randomPosition.alignItems);
-  } catch(e){}
+  document.documentElement.style.setProperty('--writing-mode', pos.writingMode);
+  document.documentElement.style.setProperty('--alignment', pos.alignment);
+  document.documentElement.style.setProperty('--justify', pos.justify);
+  document.documentElement.style.setProperty('--align-items', pos.alignItems);
 })();
 
 // Word variant randomization
@@ -54,31 +36,23 @@
   const variantsRaw = `{{Word Variants}}`;
   const variants = variantsRaw ? variantsRaw.split('|||').filter(v => v.trim()) : [];
 
-  let selectedVariantIdx = 0;
+  let variantIdx = 0;
   let showVariant = false;
 
-  if (variants.length > 1) {
-    // 50% chance to show variant
-    showVariant = Math.random() < 0.5;
-    if (showVariant) {
-      // Pick random variant (skip dictionary form at index 0)
-      selectedVariantIdx = Math.floor(Math.random() * (variants.length - 1)) + 1;
-    }
+  if (variants.length > 1 && Math.random() < 0.5) {
+    showVariant = true;
+    variantIdx = Math.floor(Math.random() * (variants.length - 1)) + 1;
   }
 
   // Store for back side
-  window._variantIdx = selectedVariantIdx;
-  window._showVariant = showVariant;
-
   try {
-    localStorage.setItem('_variantIdx_', selectedVariantIdx.toString());
+    localStorage.setItem('_variantIdx_', variantIdx.toString());
     localStorage.setItem('_showVariant_', showVariant.toString());
   } catch(e){}
 
-  // Update display if showing variant
   const wordEl = document.getElementById('word');
-  if (wordEl && showVariant && variants[selectedVariantIdx]) {
-    wordEl.textContent = variants[selectedVariantIdx];
+  if (wordEl && showVariant && variants[variantIdx]) {
+    wordEl.textContent = variants[variantIdx];
   }
 })();
 
@@ -91,15 +65,10 @@
   if (sentences.length === 0) return;
 
   const idx = Math.floor(Math.random() * sentences.length);
-  window._sentenceIdx = idx;
 
-  try {
-    localStorage.setItem('_sentenceIdx_', idx.toString());
-  } catch(e){}
+  try { localStorage.setItem('_sentenceIdx_', idx.toString()); } catch(e){}
 
   const sentenceEl = document.getElementById('sentence');
-  if (sentenceEl) {
-    sentenceEl.textContent = sentences[idx];
-  }
+  if (sentenceEl) sentenceEl.textContent = sentences[idx];
 })();
 </script>

@@ -1,10 +1,8 @@
-<div lang="ja" id="furigana">
-<div class="shuffle" id="furigana-word">
-{{Word}}
-</div>
+<div lang="ja" id="back-content">
+<div id="furigana-word">{{Word}}</div>
 
 {{#Pitch Accent}}
-    <br><div style='font-size: 24px' id="pitch-accent-display"></div>
+    <div style='font-size: 24px' id="pitch-accent-display"></div>
 {{/Pitch Accent}}
 
 <div style='font-size: 25px; padding-bottom:20px' id="meaning-display">{{Meaning}}</div>
@@ -22,50 +20,29 @@
   let pick = null;
   try { pick = localStorage.getItem('_jpFont_'); } catch(e){}
 
-  const el = document.getElementById('furigana');
+  const el = document.getElementById('back-content');
   if(el && pick) el.style.fontFamily = `'${pick}', sans-serif`;
 })();
 
-// Restore writing mode and alignment
+// Back card always uses top-middle left-to-right orientation
 (() => {
-  let writingMode = null;
-  let alignment = null;
-  let justify = null;
-  let alignItems = null;
-
-  try {
-    writingMode = localStorage.getItem('_writingMode_');
-    alignment = localStorage.getItem('_alignment_');
-    justify = localStorage.getItem('_justify_');
-    alignItems = localStorage.getItem('_alignItems_');
-  } catch(e){}
-
-  if (writingMode) {
-    document.documentElement.style.setProperty('--writing-mode', writingMode);
-  }
-  if (alignment) {
-    document.documentElement.style.setProperty('--alignment', alignment);
-  }
-  if (justify) {
-    document.documentElement.style.setProperty('--justify', justify);
-  }
-  if (alignItems) {
-    document.documentElement.style.setProperty('--align-items', alignItems);
-  }
+  document.documentElement.style.setProperty('--writing-mode', 'horizontal-tb');
+  document.documentElement.style.setProperty('--alignment', 'center');
+  document.documentElement.style.setProperty('--justify', 'center');
+  document.documentElement.style.setProperty('--align-items', 'flex-start');
 })();
 
-// Handle word variant display using selection from front side
+// Word variant handling - read from localStorage
 (() => {
   const variantsRaw = `{{Word Variants}}`;
   const variantAccentsRaw = `{{Word Variants Pitch Accent}}`;
   const variantMeaningsRaw = `{{Word Variant Meanings}}`;
 
-  // Parse variants
   const variants = variantsRaw ? variantsRaw.split('|||').filter(v => v.trim()) : [];
   const variantAccents = variantAccentsRaw ? variantAccentsRaw.split('|||').filter(v => v.trim()) : [];
   const variantMeanings = variantMeaningsRaw ? variantMeaningsRaw.split('|||') : [];
 
-  // Restore variant selection from front side
+  // Read from localStorage (set by front side)
   let variantIdx = 0;
   let showVariant = false;
 
@@ -76,52 +53,39 @@
     if (storedShow !== null) showVariant = storedShow === 'true';
   } catch(e){}
 
-  // Use window fallback if localStorage fails
-  if (window._variantIdx !== undefined) variantIdx = window._variantIdx;
-  if (window._showVariant !== undefined) showVariant = window._showVariant;
-
   const pitchDisplay = document.getElementById('pitch-accent-display');
 
-  if (showVariant && variants.length > variantIdx && variantIdx > 0) {
+  if (showVariant && variantIdx > 0 && variants[variantIdx]) {
     // Show selected variant
     const wordDisplay = document.getElementById('furigana-word');
-    if (wordDisplay) {
-      wordDisplay.textContent = variants[variantIdx];
-    }
+    if (wordDisplay) wordDisplay.textContent = variants[variantIdx];
 
     if (pitchDisplay && variantAccents[variantIdx]) {
       pitchDisplay.innerHTML = variantAccents[variantIdx];
     }
 
-    // Transform meaning based on template
+    // Transform meaning
     const meaning = `{{Meaning}}`;
     const template = variantMeanings[variantIdx] || '';
     if (template && template.includes('_')) {
-      const transformedMeaning = template.replace('_', meaning);
       const meaningDisplay = document.getElementById('meaning-display');
-      if (meaningDisplay) {
-        meaningDisplay.textContent = transformedMeaning;
-      }
+      if (meaningDisplay) meaningDisplay.textContent = template.replace('_', meaning);
     }
+
+    // Hide word audio for non-dictionary form
+    const wordAudioDiv = document.getElementById('word-audio-display');
+    if (wordAudioDiv) wordAudioDiv.style.display = 'none';
+
   } else {
     // Show dictionary form pitch accent
-    if (pitchDisplay && variantAccents.length > 0) {
+    if (pitchDisplay && variantAccents[0]) {
       pitchDisplay.innerHTML = variantAccents[0];
     }
   }
 })();
 
-// Display selected sentence (from front)
+// Display selected sentence and play audio
 (() => {
-  let idx = 0;
-  try {
-    const storedIdx = localStorage.getItem('_sentenceIdx_');
-    if (storedIdx !== null) idx = parseInt(storedIdx, 10);
-  } catch(e){}
-
-  // Use window fallback if localStorage fails
-  if (window._sentenceIdx !== undefined) idx = window._sentenceIdx;
-
   const sentencesRaw = `{{Example Sentences}}`;
   const translationsRaw = `{{Sentence Translations}}`;
   const audioFilesRaw = `{{Sentence Audio Files}}`;
@@ -129,6 +93,13 @@
   const sentences = sentencesRaw ? sentencesRaw.split('|||').filter(s => s.trim()) : [];
   const translations = translationsRaw ? translationsRaw.split('|||') : [];
   const audioFiles = audioFilesRaw ? audioFilesRaw.split('|||').filter(s => s.trim()) : [];
+
+  // Read sentence index from localStorage
+  let idx = 0;
+  try {
+    const storedIdx = localStorage.getItem('_sentenceIdx_');
+    if (storedIdx !== null) idx = parseInt(storedIdx, 10);
+  } catch(e){}
 
   // Display sentence
   const sentenceDisplay = document.getElementById('sentence-display');
@@ -142,11 +113,15 @@
     meaningDiv.textContent = translations[idx].trim();
   }
 
-  // Display sentence audio
-  const sentenceAudioDiv = document.getElementById('sentence-audio-display');
-  if (sentenceAudioDiv && audioFiles[idx] && audioFiles[idx].trim()) {
-    const audioFileName = audioFiles[idx].trim();
-    sentenceAudioDiv.innerHTML = `[sound:${audioFileName}]`;
+  // Play sentence audio using new Audio() to avoid Anki's auto-play queue
+  if (audioFiles[idx] && audioFiles[idx].trim()) {
+    const filename = audioFiles[idx].trim();
+
+    // Auto-play after word audio finishes
+    setTimeout(() => {
+      const audio = new Audio(filename);
+      audio.play().catch(e => {});
+    }, 800);
   }
 })();
 </script>

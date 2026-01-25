@@ -1,6 +1,6 @@
 # Anki Japanese Deck Randomizer
 
-Transform the Japanese Core 1000 Vocab deck to add randomization for sentences, word variants, fonts, and layouts.
+Transform the Japanese Core 1000-6000 Vocab decks into a combined 6000-card deck with randomization for sentences, word variants, fonts, and layouts.
 
 ## Features
 
@@ -32,13 +32,19 @@ pip install genanki beautifulsoup4 lxml
 python transform_deck.py
 
 # 3. Import the generated deck into Anki
-# File: Japanese_Core_1000_Randomized.apkg
+# File: Japanese_Core_6000_Randomized.apkg
 ```
 
 ## Requirements
 
 - Python 3.7+
-- Original deck: `Japanese_Core_1000_Vocab__Pitch_Accent.apkg` (in repository root)
+- Original decks (all 6 in repository root):
+  - `Japanese_Core_1000_Vocab__Pitch_Accent.apkg`
+  - `Japanese_Core_2000_Vocab__Pitch_Accent.apkg`
+  - `Japanese_Core_3000_Vocab__Pitch_Accent.apkg`
+  - `Japanese_Core_4000_Vocab__Pitch_Accent.apkg`
+  - `Japanese_Core_5000_Vocab__Pitch_Accent.apkg`
+  - `Japanese_Core_6000_Vocab__Pitch_Accent.apkg`
 
 ## Updating Already-Imported Decks
 
