@@ -194,10 +194,12 @@ def transform_note(fields):
 
     # Store audio as plain filenames (NOT [sound:] tags) for new Audio() playback
     # This avoids Anki's auto-play queue which plays ALL [sound:] tags
+    word_audio_files = extract_sound_files(split_fields[8])
+    word_audio_filename = word_audio_files[0] if word_audio_files else ''
 
     # Build new field list (removes old fields 5-7, 9)
     new_fields = split_fields[:5] + [
-        split_fields[8],   # Word Audio (keep [sound:] for Anki's native handling)
+        word_audio_filename,  # Word Audio as plain filename for new Audio()
         split_fields[10],  # Pitch Accent URL
         split_fields[11],  # Pitch Accent
         DATA_SEP.join(example_sentences),

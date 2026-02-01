@@ -1,127 +1,353 @@
-<div lang="ja" id="back-content">
-<div id="furigana-word">{{Word}}</div>
+<div id="back-content">
+<div lang="ja" id="furigana-word">{{Word}}</div>
 
 {{#Pitch Accent}}
-    <div style='font-size: 24px' id="pitch-accent-display"></div>
+    <div lang="ja" style='font-size: 24px' id="pitch-accent-display"></div>
 {{/Pitch Accent}}
 
 <div style='font-size: 25px; padding-bottom:20px' id="meaning-display">{{Meaning}}</div>
-<div style='font-size: 25px;' id="sentence-display"></div>
+<div lang="ja" style='font-size: 25px;' id="sentence-display"></div>
 <div style='font-size: 25px; padding-bottom:10px' id="sentence-meaning-display"></div>
 
-<div id="word-audio-display">{{Word Audio}}</div>
+<div id="word-audio-display"></div>
 <div id="sentence-audio-display"></div>
 
+<div id="font-info"></div>
 </div>
 
-<script>
-// Restore font from front side
-(() => {
-  let pick = null;
-  try { pick = localStorage.getItem('_jpFont_'); } catch(e){}
+<!-- Hidden data divs -->
+<div id="data-word-audio" style="display:none;">{{text:Word Audio}}</div>
+<div id="data-audio-files" style="display:none;">{{text:Sentence Audio Files}}</div>
+<div id="data-pitch-accent" style="display:none;">{{Word Variants Pitch Accent}}</div>
 
-  const el = document.getElementById('back-content');
-  if(el && pick) el.style.fontFamily = `'${pick}', sans-serif`;
+<script>
+// Set up audio tracking ONCE (persists across card changes)
+(function() {
+  if (window._audioTrackingSetup) return;
+  window._audioTrackingSetup = true;
+  window._cardAudioElements = [];
+
+  // Function to stop all playing audio (called by front template)
+  window._stopAllAudio = function() {
+    console.log('[AUDIO] Stopping all audio, count:', window._cardAudioElements.length);
+    window._cardAudioElements.forEach(function(audio) {
+      audio.pause();
+      audio.currentTime = 0;
+    });
+    window._cardAudioElements = [];
+  };
+
+  // Intercept Audio constructor to track all created audio elements
+  var OriginalAudio = window.Audio;
+  window.Audio = function(src) {
+    var audio = new OriginalAudio(src);
+    window._cardAudioElements.push(audio);
+    console.log('[AUDIO] Created:', src);
+    return audio;
+  };
+  window.Audio.prototype = OriginalAudio.prototype;
+  console.log('[AUDIO] Tracking set up');
 })();
 
-// Back card always uses top-middle left-to-right orientation
-(() => {
+// anki-persistence library (https://github.com/SimonLammer/anki-persistence)
+if (typeof(window.Persistence) === 'undefined') {
+  var _persistenceKey = 'github.com/SimonLammer/anki-persistence/';
+  var _defaultKey = '_default';
+  window.Persistence_sessionStorage = function() {
+    var isAvailable = false;
+    try {
+      if (typeof(window.sessionStorage) === 'object') {
+        isAvailable = true;
+        this.clear = function() {
+          for (var i = 0; i < sessionStorage.length; i++) {
+            var k = sessionStorage.key(i);
+            if (k.indexOf(_persistenceKey) == 0) { sessionStorage.removeItem(k); i--; }
+          }
+        };
+        this.setItem = function(key, value) {
+          if (value == undefined) { value = key; key = _defaultKey; }
+          sessionStorage.setItem(_persistenceKey + key, JSON.stringify(value));
+        };
+        this.getItem = function(key) {
+          if (key == undefined) { key = _defaultKey; }
+          return JSON.parse(sessionStorage.getItem(_persistenceKey + key));
+        };
+        this.removeItem = function(key) {
+          if (key == undefined) { key = _defaultKey; }
+          sessionStorage.removeItem(_persistenceKey + key);
+        };
+      }
+    } catch(err) {}
+    this.isAvailable = function() { return isAvailable; };
+  };
+  window.Persistence_windowKey = function(persistentKey) {
+    var obj = window[persistentKey];
+    var isAvailable = false;
+    if (typeof(obj) === 'object') {
+      isAvailable = true;
+      if (obj[_persistenceKey] == undefined) { obj[_persistenceKey] = {}; }
+      this.clear = function() { obj[_persistenceKey] = {}; };
+      this.setItem = function(key, value) {
+        if (value == undefined) { value = key; key = _defaultKey; }
+        obj[_persistenceKey][key] = value;
+      };
+      this.getItem = function(key) {
+        if (key == undefined) { key = _defaultKey; }
+        return obj[_persistenceKey][key] == undefined ? null : obj[_persistenceKey][key];
+      };
+      this.removeItem = function(key) {
+        if (key == undefined) { key = _defaultKey; }
+        delete obj[_persistenceKey][key];
+      };
+    }
+    this.isAvailable = function() { return isAvailable; };
+  };
+  window.Persistence = new Persistence_sessionStorage();
+  if (!Persistence.isAvailable()) { window.Persistence = new Persistence_windowKey("py"); }
+  if (!Persistence.isAvailable()) {
+    var titleStartIndex = window.location.toString().indexOf('title');
+    var titleContentIndex = window.location.toString().indexOf('main', titleStartIndex);
+    if (titleStartIndex > 0 && titleContentIndex > 0 && (titleContentIndex - titleStartIndex) < 10) {
+      window.Persistence = new Persistence_windowKey("qt");
+    }
+  }
+}
+
+// Helper: extract filename from audio tag or return as-is if already a filename
+function extractSoundFile(tag) {
+  if (!tag) return null;
+  tag = tag.trim();
+  if (!tag) return null;
+  if (tag.indexOf('[') === -1) {
+    return tag;
+  }
+  var pattern = new RegExp('\\[' + 'sound:([^\\]]+)\\]');
+  var match = tag.match(pattern);
+  return match ? match[1] : null;
+}
+
+// Helper: create Anki-style play button
+// If autoPlay is false, audio element is only created on first click
+function createPlayButton(audioFilename, container, autoPlay) {
+  console.log('[createPlayButton] filename:', audioFilename, 'autoPlay:', autoPlay);
+
+  // Create audio element upfront (tracked globally for cleanup)
+  var audio = new Audio(audioFilename);
+
+  var btn = document.createElement('a');
+  btn.href = '#';
+  btn.className = 'replay-button';
+  btn.innerHTML = '<svg class="playImage" viewBox="0 0 64 64" version="1.1">' +
+    '<circle cx="32" cy="32" r="29" fill="white"/>' +
+    '<path d="M56.502,32.301l-37.502,20.101l0.329,-40.804l37.173,20.703Z" fill="#444"/>' +
+    '</svg>';
+  btn.style.cssText = 'display:inline-block;cursor:pointer;margin:5px;';
+  btn.onclick = function(e) {
+    e.preventDefault();
+    console.log('[Button Click] Playing:', audioFilename);
+    audio.currentTime = 0;
+    audio.play().catch(function(err) {
+      console.error('[Button Click] Play failed:', err);
+    });
+  };
+
+  container.appendChild(btn);
+
+  return { audio: audio, btn: btn, shouldAutoPlay: autoPlay };
+}
+
+// Main back card logic
+(function() {
+  console.log('=== BACK CARD SCRIPT START ===');
+
+  // Debug: check hidden div contents
+  var wordAudioDiv = document.getElementById('data-word-audio');
+  var audioFilesDiv = document.getElementById('data-audio-files');
+  console.log('[Hidden Div] data-word-audio innerHTML:', wordAudioDiv ? wordAudioDiv.innerHTML : 'NOT FOUND');
+  console.log('[Hidden Div] data-audio-files innerHTML:', audioFilesDiv ? audioFilesDiv.innerHTML : 'NOT FOUND');
+
+  // Debug: count existing audio elements
+  console.log('[Audio Elements] Count at start:', document.querySelectorAll('audio').length);
+
+  // Get persisted state from front side
+  var fontPick = null, fontIdx = -1, variantIdx = 0, sentenceIdx = 0;
+  if (Persistence.isAvailable()) {
+    fontPick = Persistence.getItem('font');
+    fontIdx = Persistence.getItem('fontIdx');
+    if (fontIdx === null) fontIdx = -1;
+    variantIdx = Persistence.getItem('variantIdx');
+    if (variantIdx === null) variantIdx = 0;
+    sentenceIdx = Persistence.getItem('sentenceIdx');
+    if (sentenceIdx === null) sentenceIdx = 0;
+    console.log('[Persistence] fontPick:', fontPick, 'fontIdx:', fontIdx, 'variantIdx:', variantIdx, 'sentenceIdx:', sentenceIdx);
+  } else {
+    console.log('[Persistence] NOT AVAILABLE');
+  }
+
+  // Parse field data directly from template literals (safe for text-only fields)
+  var variantsRaw = `{{text:Word Variants}}`;
+  var variantMeaningsRaw = `{{text:Word Variant Meanings}}`;
+
+  // Pitch accent HTML from hidden div (preserves HTML markup)
+  var pitchAccentEl = document.getElementById('data-pitch-accent');
+  var variantAccentsRaw = pitchAccentEl ? pitchAccentEl.innerHTML : '';
+  var sentencesRaw = `{{text:Example Sentences}}`;
+  var translationsRaw = `{{text:Sentence Translations}}`;
+  var meaningRaw = `{{text:Meaning}}`;
+
+  // Audio files from hidden divs
+  var wordAudioEl = document.getElementById('data-word-audio');
+  var wordAudioRaw = wordAudioEl ? wordAudioEl.textContent : '';
+  var audioEl = document.getElementById('data-audio-files');
+  var audioFilesRaw = audioEl ? audioEl.textContent : '';
+
+  console.log('[Audio Raw] wordAudioRaw:', wordAudioRaw);
+  console.log('[Audio Raw] audioFilesRaw:', audioFilesRaw);
+
+  // Parse arrays
+  var variants = variantsRaw ? variantsRaw.split('|||') : [];
+  var variantAccents = variantAccentsRaw ? variantAccentsRaw.split('|||') : [];
+  var variantMeanings = variantMeaningsRaw ? variantMeaningsRaw.split('|||') : [];
+  var sentences = sentencesRaw ? sentencesRaw.split('|||') : [];
+  var translations = translationsRaw ? translationsRaw.split('|||') : [];
+  var audioFiles = audioFilesRaw ? audioFilesRaw.split('|||') : [];
+
+  // Apply font only to Japanese elements (lang="ja")
+  if (fontPick) {
+    var japaneseElements = document.querySelectorAll('[lang="ja"]');
+    japaneseElements.forEach(function(el) {
+      el.style.fontFamily = "'" + fontPick + "', sans-serif";
+    });
+  }
+
+  // Reset to horizontal layout for back side
   document.documentElement.style.setProperty('--writing-mode', 'horizontal-tb');
   document.documentElement.style.setProperty('--alignment', 'center');
   document.documentElement.style.setProperty('--justify', 'center');
   document.documentElement.style.setProperty('--align-items', 'flex-start');
-})();
 
-// Word variant handling - read from localStorage
-(() => {
-  const variantsRaw = `{{Word Variants}}`;
-  const variantAccentsRaw = `{{Word Variants Pitch Accent}}`;
-  const variantMeaningsRaw = `{{Word Variant Meanings}}`;
+  // Show font info at bottom
+  var fontInfo = document.getElementById('font-info');
+  if (fontInfo) {
+    fontInfo.style.cssText = 'margin-top:20px;text-align:center;font-size:11px;color:#999;font-family:system-ui,sans-serif;';
+    fontInfo.textContent = fontPick ? '[' + fontIdx + '] ' + fontPick : 'unknown font';
+  }
 
-  const variants = variantsRaw ? variantsRaw.split('|||').filter(v => v.trim()) : [];
-  const variantAccents = variantAccentsRaw ? variantAccentsRaw.split('|||').filter(v => v.trim()) : [];
-  const variantMeanings = variantMeaningsRaw ? variantMeaningsRaw.split('|||') : [];
+  // Handle word variant display
+  var pitchDisplay = document.getElementById('pitch-accent-display');
+  var isVariant = variantIdx > 0 && variants[variantIdx];
 
-  // Read from localStorage (set by front side)
-  let variantIdx = 0;
-  let showVariant = false;
+  console.log('[Variant] variantIdx:', variantIdx, 'isVariant:', isVariant);
 
-  try {
-    const storedIdx = localStorage.getItem('_variantIdx_');
-    const storedShow = localStorage.getItem('_showVariant_');
-    if (storedIdx !== null) variantIdx = parseInt(storedIdx, 10);
-    if (storedShow !== null) showVariant = storedShow === 'true';
-  } catch(e){}
-
-  const pitchDisplay = document.getElementById('pitch-accent-display');
-
-  if (showVariant && variantIdx > 0 && variants[variantIdx]) {
-    // Show selected variant
-    const wordDisplay = document.getElementById('furigana-word');
-    if (wordDisplay) wordDisplay.textContent = variants[variantIdx];
+  if (isVariant) {
+    console.log('[Variant] Showing variant form');
+    var wordDisplay = document.getElementById('furigana-word');
+    if (wordDisplay) wordDisplay.textContent = variants[variantIdx].trim();
 
     if (pitchDisplay && variantAccents[variantIdx]) {
       pitchDisplay.innerHTML = variantAccents[variantIdx];
     }
 
-    // Transform meaning
-    const meaning = `{{Meaning}}`;
-    const template = variantMeanings[variantIdx] || '';
-    if (template && template.includes('_')) {
-      const meaningDisplay = document.getElementById('meaning-display');
-      if (meaningDisplay) meaningDisplay.textContent = template.replace('_', meaning);
+    var template = variantMeanings[variantIdx] || '';
+    if (template && template.indexOf('_') !== -1) {
+      var meaningDisplay = document.getElementById('meaning-display');
+      if (meaningDisplay) meaningDisplay.textContent = template.replace('_', meaningRaw);
     }
-
-    // Hide word audio for non-dictionary form
-    const wordAudioDiv = document.getElementById('word-audio-display');
-    if (wordAudioDiv) wordAudioDiv.style.display = 'none';
-
   } else {
-    // Show dictionary form pitch accent
+    console.log('[Variant] Showing dictionary form');
     if (pitchDisplay && variantAccents[0]) {
       pitchDisplay.innerHTML = variantAccents[0];
     }
   }
-})();
 
-// Display selected sentence and play audio
-(() => {
-  const sentencesRaw = `{{Example Sentences}}`;
-  const translationsRaw = `{{Sentence Translations}}`;
-  const audioFilesRaw = `{{Sentence Audio Files}}`;
+  // Handle word audio
+  var wordAudioFilename = extractSoundFile(wordAudioRaw);
+  console.log('[Word Audio] filename:', wordAudioFilename);
 
-  const sentences = sentencesRaw ? sentencesRaw.split('|||').filter(s => s.trim()) : [];
-  const translations = translationsRaw ? translationsRaw.split('|||') : [];
-  const audioFiles = audioFilesRaw ? audioFilesRaw.split('|||').filter(s => s.trim()) : [];
+  var wordAudioResult = null;
+  if (wordAudioFilename) {
+    var wordAudioContainer = document.getElementById('word-audio-display');
+    if (wordAudioContainer) {
+      // Only autoPlay for dictionary form
+      var shouldAutoPlay = !isVariant;
+      console.log('[Word Audio] shouldAutoPlay:', shouldAutoPlay);
+      wordAudioResult = createPlayButton(wordAudioFilename, wordAudioContainer, shouldAutoPlay);
 
-  // Read sentence index from localStorage
-  let idx = 0;
-  try {
-    const storedIdx = localStorage.getItem('_sentenceIdx_');
-    if (storedIdx !== null) idx = parseInt(storedIdx, 10);
-  } catch(e){}
+      if (shouldAutoPlay) {
+        console.log('[Word Audio] Scheduling auto-play');
+        setTimeout(function() {
+          console.log('[Word Audio] Auto-playing now');
+          wordAudioResult.audio.play().catch(function(err) {
+            console.error('[Word Audio] Auto-play failed:', err);
+          });
+        }, 100);
+      }
+    }
+  }
 
-  // Display sentence
-  const sentenceDisplay = document.getElementById('sentence-display');
-  if (sentenceDisplay && sentences[idx]) {
-    sentenceDisplay.textContent = sentences[idx];
+  // Display selected sentence
+  var sentenceDisplay = document.getElementById('sentence-display');
+  if (sentenceDisplay && sentences[sentenceIdx]) {
+    sentenceDisplay.textContent = sentences[sentenceIdx].trim();
   }
 
   // Display translation
-  const meaningDiv = document.getElementById('sentence-meaning-display');
-  if (meaningDiv && translations[idx] && translations[idx].trim()) {
-    meaningDiv.textContent = translations[idx].trim();
+  var meaningDiv = document.getElementById('sentence-meaning-display');
+  if (meaningDiv && translations[sentenceIdx] && translations[sentenceIdx].trim()) {
+    meaningDiv.textContent = translations[sentenceIdx].trim();
   }
 
-  // Play sentence audio using new Audio() to avoid Anki's auto-play queue
-  if (audioFiles[idx] && audioFiles[idx].trim()) {
-    const filename = audioFiles[idx].trim();
+  // Handle sentence audio
+  var audioTag = audioFiles[sentenceIdx];
+  var audioFilename = extractSoundFile(audioTag);
+  console.log('[Sentence Audio] filename:', audioFilename);
 
-    // Auto-play after word audio finishes
-    setTimeout(() => {
-      const audio = new Audio(filename);
-      audio.play().catch(e => {});
-    }, 800);
+  if (audioFilename) {
+    var audioDiv = document.getElementById('sentence-audio-display');
+    if (audioDiv) {
+      // Create button (autoPlay flag just for logging)
+      var sentenceAudioResult = createPlayButton(audioFilename, audioDiv, true);
+
+      if (!isVariant && wordAudioResult) {
+        // Dictionary form: play after word audio ends
+        console.log('[Sentence Audio] Will play after word audio ends');
+        wordAudioResult.audio.addEventListener('ended', function() {
+          console.log('[Sentence Audio] Word audio ended, playing sentence');
+          sentenceAudioResult.audio.play().catch(function(err) {
+            console.error('[Sentence Audio] Play failed:', err);
+          });
+        });
+      } else {
+        // Variant or no word audio: play immediately
+        console.log('[Sentence Audio] Scheduling immediate play (variant or no word audio)');
+        setTimeout(function() {
+          console.log('[Sentence Audio] Auto-playing now');
+          sentenceAudioResult.audio.play().catch(function(err) {
+            console.error('[Sentence Audio] Auto-play failed:', err);
+          });
+        }, 100);
+      }
+    }
   }
+
+  // Debug: count audio elements at end
+  console.log('[Audio Elements] Count at end:', document.querySelectorAll('audio').length);
+
+  // Clear persistence to prevent data leaking to next card
+  if (Persistence.isAvailable()) {
+    Persistence.clear();
+  }
+
+  console.log('=== BACK CARD SCRIPT END ===');
 })();
 </script>
+
+<style>
+.replay-button svg {
+  width: 40px;
+  height: 40px;
+}
+.replay-button:hover svg circle {
+  fill: #eee;
+}
+</style>

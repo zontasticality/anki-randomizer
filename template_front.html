@@ -4,71 +4,134 @@
 </div>
 
 <script>
-// Font randomization
+// Stop any audio from previous card's back side
+if (window._stopAllAudio) {
+  window._stopAllAudio();
+}
+
+// anki-persistence library (https://github.com/SimonLammer/anki-persistence)
+if (typeof(window.Persistence) === 'undefined') {
+  var _persistenceKey = 'github.com/SimonLammer/anki-persistence/';
+  var _defaultKey = '_default';
+  window.Persistence_sessionStorage = function() {
+    var isAvailable = false;
+    try {
+      if (typeof(window.sessionStorage) === 'object') {
+        isAvailable = true;
+        this.clear = function() {
+          for (var i = 0; i < sessionStorage.length; i++) {
+            var k = sessionStorage.key(i);
+            if (k.indexOf(_persistenceKey) == 0) { sessionStorage.removeItem(k); i--; }
+          }
+        };
+        this.setItem = function(key, value) {
+          if (value == undefined) { value = key; key = _defaultKey; }
+          sessionStorage.setItem(_persistenceKey + key, JSON.stringify(value));
+        };
+        this.getItem = function(key) {
+          if (key == undefined) { key = _defaultKey; }
+          return JSON.parse(sessionStorage.getItem(_persistenceKey + key));
+        };
+        this.removeItem = function(key) {
+          if (key == undefined) { key = _defaultKey; }
+          sessionStorage.removeItem(_persistenceKey + key);
+        };
+      }
+    } catch(err) {}
+    this.isAvailable = function() { return isAvailable; };
+  };
+  window.Persistence_windowKey = function(persistentKey) {
+    var obj = window[persistentKey];
+    var isAvailable = false;
+    if (typeof(obj) === 'object') {
+      isAvailable = true;
+      if (obj[_persistenceKey] == undefined) { obj[_persistenceKey] = {}; }
+      this.clear = function() { obj[_persistenceKey] = {}; };
+      this.setItem = function(key, value) {
+        if (value == undefined) { value = key; key = _defaultKey; }
+        obj[_persistenceKey][key] = value;
+      };
+      this.getItem = function(key) {
+        if (key == undefined) { key = _defaultKey; }
+        return obj[_persistenceKey][key] == undefined ? null : obj[_persistenceKey][key];
+      };
+      this.removeItem = function(key) {
+        if (key == undefined) { key = _defaultKey; }
+        delete obj[_persistenceKey][key];
+      };
+    }
+    this.isAvailable = function() { return isAvailable; };
+  };
+  window.Persistence = new Persistence_sessionStorage();
+  if (!Persistence.isAvailable()) { window.Persistence = new Persistence_windowKey("py"); }
+  if (!Persistence.isAvailable()) {
+    var titleStartIndex = window.location.toString().indexOf('title');
+    var titleContentIndex = window.location.toString().indexOf('main', titleStartIndex);
+    if (titleStartIndex > 0 && titleContentIndex > 0 && (titleContentIndex - titleStartIndex) < 10) {
+      window.Persistence = new Persistence_windowKey("qt");
+    }
+  }
+}
+
+// Main card logic
 (() => {
-  const F = ["Chigfont","Corporate Logo Rounded","Dejima Mincho R227","HGRKK","JKG M 3","mmrCensus v4 sh mif","M PLUS 2c Light","N Chifont"];
-  const pick = F[Math.floor(Math.random() * F.length)];
+  const fonts = ["Yu Mincho","Stroke Order","N Chifont","mashifont","TekitouPoem","Yoppa-fude font"];
+  const variantsRaw = `{{Word Variants}}`;
+  const sentencesRaw = `{{Example Sentences}}`;
 
-  try { localStorage.setItem('_jpFont_', pick); } catch(e){}
+  // Parse arrays
+  const variants = variantsRaw ? variantsRaw.split('|||').map(v => v.trim()) : [];
+  const sentences = sentencesRaw ? sentencesRaw.split('|||').map(s => s.trim()).filter(s => s) : [];
 
-  const el = document.getElementById('card-content');
-  if(el) el.style.fontFamily = `'${pick}', sans-serif`;
-})();
+  // Randomize font
+  const fontIdx = Math.floor(Math.random() * fonts.length);
+  const fontPick = fonts[fontIdx];
 
-// Writing mode and alignment randomization
-// Only 2 positions: top-middle (horizontal) or right-middle (vertical)
-(() => {
-  const positions = [
+  // Randomize layout (horizontal or vertical)
+  const layouts = [
     { writingMode: "horizontal-tb", alignment: "center", justify: "center", alignItems: "flex-start" },
     { writingMode: "vertical-rl", alignment: "right", justify: "center", alignItems: "flex-end" }
   ];
+  const layoutIdx = Math.floor(Math.random() * layouts.length);
+  const layout = layouts[layoutIdx];
 
-  const pos = positions[Math.floor(Math.random() * positions.length)];
-
-  document.documentElement.style.setProperty('--writing-mode', pos.writingMode);
-  document.documentElement.style.setProperty('--alignment', pos.alignment);
-  document.documentElement.style.setProperty('--justify', pos.justify);
-  document.documentElement.style.setProperty('--align-items', pos.alignItems);
-})();
-
-// Word variant randomization
-(() => {
-  const variantsRaw = `{{Word Variants}}`;
-  const variants = variantsRaw ? variantsRaw.split('|||').filter(v => v.trim()) : [];
-
+  // Randomize word variant (50% chance if variants exist)
   let variantIdx = 0;
-  let showVariant = false;
-
   if (variants.length > 1 && Math.random() < 0.5) {
-    showVariant = true;
     variantIdx = Math.floor(Math.random() * (variants.length - 1)) + 1;
   }
 
-  // Store for back side
-  try {
-    localStorage.setItem('_variantIdx_', variantIdx.toString());
-    localStorage.setItem('_showVariant_', showVariant.toString());
-  } catch(e){}
+  // Randomize sentence
+  const sentenceIdx = sentences.length > 0 ? Math.floor(Math.random() * sentences.length) : 0;
 
+  // Store state for back side
+  if (Persistence.isAvailable()) {
+    Persistence.setItem('font', fontPick);
+    Persistence.setItem('fontIdx', fontIdx);
+    Persistence.setItem('variantIdx', variantIdx);
+    Persistence.setItem('sentenceIdx', sentenceIdx);
+  }
+
+  // Apply font
+  const cardContent = document.getElementById('card-content');
+  if (cardContent) cardContent.style.fontFamily = `'${fontPick}', sans-serif`;
+
+  // Apply layout
+  document.documentElement.style.setProperty('--writing-mode', layout.writingMode);
+  document.documentElement.style.setProperty('--alignment', layout.alignment);
+  document.documentElement.style.setProperty('--justify', layout.justify);
+  document.documentElement.style.setProperty('--align-items', layout.alignItems);
+
+  // Apply word variant
   const wordEl = document.getElementById('word');
-  if (wordEl && showVariant && variants[variantIdx]) {
+  if (wordEl && variantIdx > 0 && variants[variantIdx]) {
     wordEl.textContent = variants[variantIdx];
   }
-})();
 
-// Sentence randomization
-(() => {
-  const sentencesRaw = `{{Example Sentences}}`;
-  if (!sentencesRaw || sentencesRaw.trim() === '') return;
-
-  const sentences = sentencesRaw.split('|||').filter(s => s.trim());
-  if (sentences.length === 0) return;
-
-  const idx = Math.floor(Math.random() * sentences.length);
-
-  try { localStorage.setItem('_sentenceIdx_', idx.toString()); } catch(e){}
-
+  // Apply sentence
   const sentenceEl = document.getElementById('sentence');
-  if (sentenceEl) sentenceEl.textContent = sentences[idx];
+  if (sentenceEl && sentences[sentenceIdx]) {
+    sentenceEl.textContent = sentences[sentenceIdx];
+  }
 })();
 </script>
