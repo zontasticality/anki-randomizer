@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Anki Font Comparison</title>
+  <style>
+    @font-face {
+      font-family: "Yu Mincho";
+      src: url("fonts/_yumin.ttf") format("truetype");
+    }
+    @font-face {
+      font-family: "Stroke Order";
+      src: url("fonts/_strokeorder.ttf") format("truetype");
+    }
+    @font-face {
+      font-family: "N Chifont";
+      src: url("fonts/_n_chifont.ttf") format("truetype");
+    }
+    @font-face {
+      font-family: "mashifont";
+      src: url("fonts/mashifont.ttf") format("truetype");
+    }
+    @font-face {
+      font-family: "TekitouPoem";
+      src: url("fonts/TekitouPoem.ttf") format("truetype");
+    }
+    @font-face {
+      font-family: "Yoppa-fude font";
+      src: url("fonts/yoppafude.ttf") format("truetype");
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    h1 {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+    .controls {
+      text-align: center;
+      margin-bottom: 20px;
+      padding: 15px;
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    .controls label {
+      margin-right: 10px;
+    }
+    .controls input[type="text"] {
+      font-size: 18px;
+      padding: 8px 12px;
+      width: 400px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+    .controls input[type="range"] {
+      width: 150px;
+      vertical-align: middle;
+    }
+    .font-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+      gap: 20px;
+    }
+    .font-card {
+      background: white;
+      border-radius: 8px;
+      padding: 20px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    .font-card.error {
+      border: 2px solid #ff6b6b;
+      background: #fff5f5;
+    }
+    .font-card.success {
+      border: 2px solid #51cf66;
+    }
+    .font-name {
+      font-size: 14px;
+      color: #666;
+      margin-bottom: 5px;
+      font-family: monospace;
+    }
+    .font-file {
+      font-size: 11px;
+      color: #999;
+      margin-bottom: 10px;
+    }
+    .font-size-info {
+      font-size: 11px;
+      color: #999;
+    }
+    .font-sample {
+      font-size: 42px;
+      line-height: 1.4;
+      min-height: 120px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      border: 1px dashed #ddd;
+      border-radius: 4px;
+      padding: 10px;
+      background: #fafafa;
+    }
+    .status {
+      font-size: 12px;
+      margin-top: 10px;
+      padding: 5px 10px;
+      border-radius: 4px;
+    }
+    .status.loading {
+      background: #fff3cd;
+      color: #856404;
+    }
+    .status.loaded {
+      background: #d4edda;
+      color: #155724;
+    }
+    .status.failed {
+      background: #f8d7da;
+      color: #721c24;
+    }
+    .legend {
+      text-align: center;
+      margin-bottom: 20px;
+      font-size: 14px;
+    }
+    .legend span {
+      margin: 0 10px;
+      padding: 3px 8px;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Anki Font Comparison</h1>
+
+  <div class="controls">
+    <label>Sample text:</label>
+    <input type="text" id="sampleText" value="日本語 漢字 ひらがな カタカナ">
+    <br><br>
+    <label>Font size: <span id="sizeValue">42</span>px</label>
+    <input type="range" id="fontSize" min="16" max="80" value="42">
+  </div>
+
+  <div class="legend">
+    <span style="background:#d4edda;color:#155724">Loaded</span>
+    <span style="background:#f8d7da;color:#721c24">Failed / Missing glyphs</span>
+  </div>
+
+  <div class="font-grid" id="fontGrid"></div>
+
+  <script>
+    const fonts = [
+      { name: "Yu Mincho", file: "_yumin.ttf", size: "12.5 MB" },
+      { name: "Stroke Order", file: "_strokeorder.ttf", size: "17.2 MB" },
+      { name: "N Chifont", file: "_n_chifont.ttf", size: "2.8 MB" },
+      { name: "mashifont", file: "mashifont.ttf", size: "937 KB" },
+      { name: "TekitouPoem", file: "TekitouPoem.ttf", size: "5.3 MB" },
+      { name: "Yoppa-fude font", file: "yoppafude.ttf", size: "4.7 MB" },
+    ];
+
+    const grid = document.getElementById('fontGrid');
+    const sampleInput = document.getElementById('sampleText');
+    const fontSizeInput = document.getElementById('fontSize');
+    const sizeValue = document.getElementById('sizeValue');
+
+    function createFontCards() {
+      grid.innerHTML = '';
+      fonts.forEach((font, i) => {
+        const card = document.createElement('div');
+        card.className = 'font-card';
+        card.id = `card-${i}`;
+        card.innerHTML = `
+          <div class="font-name">${font.name}</div>
+          <div class="font-file">${font.file}</div>
+          <div class="font-size-info">File size: ${font.size}</div>
+          <div class="font-sample" id="sample-${i}" style="font-family: '${font.name}', sans-serif;">
+            ${sampleInput.value}
+          </div>
+          <div class="status loading" id="status-${i}">Checking...</div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    async function checkFonts() {
+      for (let i = 0; i < fonts.length; i++) {
+        const font = fonts[i];
+        const statusEl = document.getElementById(`status-${i}`);
+        const cardEl = document.getElementById(`card-${i}`);
+
+        try {
+          await document.fonts.load(`42px "${font.name}"`);
+          const loaded = document.fonts.check(`42px "${font.name}"`);
+
+          if (loaded) {
+            statusEl.className = 'status loaded';
+            statusEl.textContent = 'Font loaded successfully';
+            cardEl.className = 'font-card success';
+          } else {
+            statusEl.className = 'status failed';
+            statusEl.textContent = 'Font failed to load';
+            cardEl.className = 'font-card error';
+          }
+        } catch (e) {
+          statusEl.className = 'status failed';
+          statusEl.textContent = `Error: ${e.message}`;
+          cardEl.className = 'font-card error';
+        }
+      }
+    }
+
+    function updateSamples() {
+      const text = sampleInput.value;
+      const size = fontSizeInput.value;
+      sizeValue.textContent = size;
+
+      fonts.forEach((font, i) => {
+        const sample = document.getElementById(`sample-${i}`);
+        if (sample) {
+          sample.textContent = text;
+          sample.style.fontSize = size + 'px';
+        }
+      });
+    }
+
+    sampleInput.addEventListener('input', updateSamples);
+    fontSizeInput.addEventListener('input', updateSamples);
+
+    createFontCards();
+    document.fonts.ready.then(checkFonts);
+  </script>
+</body>
+</html>
