@@ -1,5 +1,5 @@
 <div id="back-content">
-<div lang="ja" id="furigana-word">{{Word}}</div>
+<div lang="ja" id="furigana-word"><ruby>{{Word}}<rt>{{Transliteration}}</rt></ruby></div>
 
 {{#Pitch Accent}}
     <div lang="ja" style='font-size: 24px' id="pitch-accent-display"></div>
@@ -29,7 +29,6 @@
 
   // Function to stop all playing audio (called by front template)
   window._stopAllAudio = function() {
-    console.log('[AUDIO] Stopping all audio, count:', window._cardAudioElements.length);
     window._cardAudioElements.forEach(function(audio) {
       audio.pause();
       audio.currentTime = 0;
@@ -42,11 +41,9 @@
   window.Audio = function(src) {
     var audio = new OriginalAudio(src);
     window._cardAudioElements.push(audio);
-    console.log('[AUDIO] Created:', src);
     return audio;
   };
   window.Audio.prototype = OriginalAudio.prototype;
-  console.log('[AUDIO] Tracking set up');
 })();
 
 // anki-persistence library (https://github.com/SimonLammer/anki-persistence)
@@ -113,24 +110,13 @@ if (typeof(window.Persistence) === 'undefined') {
   }
 }
 
-// Helper: extract filename from audio tag or return as-is if already a filename
+// Helper: get trimmed filename or null
 function extractSoundFile(tag) {
-  if (!tag) return null;
-  tag = tag.trim();
-  if (!tag) return null;
-  if (tag.indexOf('[') === -1) {
-    return tag;
-  }
-  var pattern = new RegExp('\\[' + 'sound:([^\\]]+)\\]');
-  var match = tag.match(pattern);
-  return match ? match[1] : null;
+  return tag && tag.trim() ? tag.trim() : null;
 }
 
 // Helper: create Anki-style play button
-// If autoPlay is false, audio element is only created on first click
 function createPlayButton(audioFilename, container, autoPlay) {
-  console.log('[createPlayButton] filename:', audioFilename, 'autoPlay:', autoPlay);
-
   // Create audio element upfront (tracked globally for cleanup)
   var audio = new Audio(audioFilename);
 
@@ -144,11 +130,8 @@ function createPlayButton(audioFilename, container, autoPlay) {
   btn.style.cssText = 'display:inline-block;cursor:pointer;margin:5px;';
   btn.onclick = function(e) {
     e.preventDefault();
-    console.log('[Button Click] Playing:', audioFilename);
     audio.currentTime = 0;
-    audio.play().catch(function(err) {
-      console.error('[Button Click] Play failed:', err);
-    });
+    audio.play();
   };
 
   container.appendChild(btn);
@@ -158,17 +141,6 @@ function createPlayButton(audioFilename, container, autoPlay) {
 
 // Main back card logic
 (function() {
-  console.log('=== BACK CARD SCRIPT START ===');
-
-  // Debug: check hidden div contents
-  var wordAudioDiv = document.getElementById('data-word-audio');
-  var audioFilesDiv = document.getElementById('data-audio-files');
-  console.log('[Hidden Div] data-word-audio innerHTML:', wordAudioDiv ? wordAudioDiv.innerHTML : 'NOT FOUND');
-  console.log('[Hidden Div] data-audio-files innerHTML:', audioFilesDiv ? audioFilesDiv.innerHTML : 'NOT FOUND');
-
-  // Debug: count existing audio elements
-  console.log('[Audio Elements] Count at start:', document.querySelectorAll('audio').length);
-
   // Get persisted state from front side
   var fontPick = null, fontIdx = -1, variantIdx = 0, sentenceIdx = 0;
   if (Persistence.isAvailable()) {
@@ -179,9 +151,6 @@ function createPlayButton(audioFilename, container, autoPlay) {
     if (variantIdx === null) variantIdx = 0;
     sentenceIdx = Persistence.getItem('sentenceIdx');
     if (sentenceIdx === null) sentenceIdx = 0;
-    console.log('[Persistence] fontPick:', fontPick, 'fontIdx:', fontIdx, 'variantIdx:', variantIdx, 'sentenceIdx:', sentenceIdx);
-  } else {
-    console.log('[Persistence] NOT AVAILABLE');
   }
 
   // Parse field data directly from template literals (safe for text-only fields)
@@ -200,9 +169,6 @@ function createPlayButton(audioFilename, container, autoPlay) {
   var wordAudioRaw = wordAudioEl ? wordAudioEl.textContent : '';
   var audioEl = document.getElementById('data-audio-files');
   var audioFilesRaw = audioEl ? audioEl.textContent : '';
-
-  console.log('[Audio Raw] wordAudioRaw:', wordAudioRaw);
-  console.log('[Audio Raw] audioFilesRaw:', audioFilesRaw);
 
   // Parse arrays
   var variants = variantsRaw ? variantsRaw.split('|||') : [];
@@ -237,12 +203,9 @@ function createPlayButton(audioFilename, container, autoPlay) {
   var pitchDisplay = document.getElementById('pitch-accent-display');
   var isVariant = variantIdx > 0 && variants[variantIdx];
 
-  console.log('[Variant] variantIdx:', variantIdx, 'isVariant:', isVariant);
-
   if (isVariant) {
-    console.log('[Variant] Showing variant form');
     var wordDisplay = document.getElementById('furigana-word');
-    if (wordDisplay) wordDisplay.textContent = variants[variantIdx].trim();
+    if (wordDisplay) wordDisplay.innerHTML = variants[variantIdx].trim();
 
     if (pitchDisplay && variantAccents[variantIdx]) {
       pitchDisplay.innerHTML = variantAccents[variantIdx];
@@ -254,7 +217,6 @@ function createPlayButton(audioFilename, container, autoPlay) {
       if (meaningDisplay) meaningDisplay.textContent = template.replace('_', meaningRaw);
     }
   } else {
-    console.log('[Variant] Showing dictionary form');
     if (pitchDisplay && variantAccents[0]) {
       pitchDisplay.innerHTML = variantAccents[0];
     }
@@ -262,24 +224,17 @@ function createPlayButton(audioFilename, container, autoPlay) {
 
   // Handle word audio
   var wordAudioFilename = extractSoundFile(wordAudioRaw);
-  console.log('[Word Audio] filename:', wordAudioFilename);
-
   var wordAudioResult = null;
   if (wordAudioFilename) {
     var wordAudioContainer = document.getElementById('word-audio-display');
     if (wordAudioContainer) {
       // Only autoPlay for dictionary form
       var shouldAutoPlay = !isVariant;
-      console.log('[Word Audio] shouldAutoPlay:', shouldAutoPlay);
       wordAudioResult = createPlayButton(wordAudioFilename, wordAudioContainer, shouldAutoPlay);
 
       if (shouldAutoPlay) {
-        console.log('[Word Audio] Scheduling auto-play');
         setTimeout(function() {
-          console.log('[Word Audio] Auto-playing now');
-          wordAudioResult.audio.play().catch(function(err) {
-            console.error('[Word Audio] Auto-play failed:', err);
-          });
+          wordAudioResult.audio.play();
         }, 100);
       }
     }
@@ -300,54 +255,29 @@ function createPlayButton(audioFilename, container, autoPlay) {
   // Handle sentence audio
   var audioTag = audioFiles[sentenceIdx];
   var audioFilename = extractSoundFile(audioTag);
-  console.log('[Sentence Audio] filename:', audioFilename);
 
   if (audioFilename) {
     var audioDiv = document.getElementById('sentence-audio-display');
     if (audioDiv) {
-      // Create button (autoPlay flag just for logging)
       var sentenceAudioResult = createPlayButton(audioFilename, audioDiv, true);
 
       if (!isVariant && wordAudioResult) {
         // Dictionary form: play after word audio ends
-        console.log('[Sentence Audio] Will play after word audio ends');
         wordAudioResult.audio.addEventListener('ended', function() {
-          console.log('[Sentence Audio] Word audio ended, playing sentence');
-          sentenceAudioResult.audio.play().catch(function(err) {
-            console.error('[Sentence Audio] Play failed:', err);
-          });
+          sentenceAudioResult.audio.play();
         });
       } else {
         // Variant or no word audio: play immediately
-        console.log('[Sentence Audio] Scheduling immediate play (variant or no word audio)');
         setTimeout(function() {
-          console.log('[Sentence Audio] Auto-playing now');
-          sentenceAudioResult.audio.play().catch(function(err) {
-            console.error('[Sentence Audio] Auto-play failed:', err);
-          });
+          sentenceAudioResult.audio.play();
         }, 100);
       }
     }
   }
 
-  // Debug: count audio elements at end
-  console.log('[Audio Elements] Count at end:', document.querySelectorAll('audio').length);
-
   // Clear persistence to prevent data leaking to next card
   if (Persistence.isAvailable()) {
     Persistence.clear();
   }
-
-  console.log('=== BACK CARD SCRIPT END ===');
 })();
 </script>
-
-<style>
-.replay-button svg {
-  width: 40px;
-  height: 40px;
-}
-.replay-button:hover svg circle {
-  fill: #eee;
-}
-</style>

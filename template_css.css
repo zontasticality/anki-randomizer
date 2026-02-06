@@ -104,3 +104,12 @@ span.accent_top::after {
 .accented_word span {
   display: inline;
 }
+
+/* Replay button styling */
+.replay-button svg {
+  width: 40px;
+  height: 40px;
+}
+.replay-button:hover svg circle {
+  fill: #eee;
+}

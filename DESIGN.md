@@ -179,54 +179,17 @@ var audioRaw = document.getElementById('data-audio').textContent;
 Note: `{{text:...}}` only strips HTML, NOT `[sound:...]` tags. Sound tag processing
 happens outside the webview before JavaScript runs. Store audio as plain filenames.
 
-## Current Debug Session
+## Audio Control
 
-### Problem Being Investigated
+The templates implement custom audio playback to work around Anki's auto-play behavior:
 
-Both word audio and sentence audio play simultaneously, regardless of whether the card shows dictionary form or variant form.
+1. **Audio Tracking**: The back template intercepts the `Audio` constructor to track all created audio elements
+2. **Audio Cleanup**: When the front template loads, it calls `window._stopAllAudio()` to stop any playing audio from the previous card
+3. **Conditional Playback**:
+   - Dictionary form: Word audio plays first, sentence audio plays after it ends
+   - Variant form: Only sentence audio auto-plays (word audio button is still available)
 
-**Expected behavior:**
-| Form | Word Audio | Sentence Audio |
-|------|-----------|----------------|
-| Dictionary | Auto-plays, button visible | Plays after word ends |
-| Variant | Button visible, no auto-play | Auto-plays immediately |
-
-**Actual behavior:**
-- Both audios play at the same time
-- This happens for both dictionary and variant forms
-
-### Hypotheses
-
-1. **Anki auto-plays all `<audio>` elements** - Even if we don't call `.play()`, Anki might find and play all audio elements on the page.
-
-2. **Persistence not working** - `variantIdx` always returns 0, so `isVariant` is always false.
-
-3. **`ended` event not firing** - Word audio's `ended` event doesn't fire, so sentence audio never gets the signal to play (but also doesn't wait).
-
-### Debug Instrumentation
-
-Current template includes extensive logging:
-
-```javascript
-// Intercept ALL audio play calls
-Audio.prototype.play = function() {
-  console.log('[AUDIO INTERCEPT] play() called on:', this.src);
-  console.trace();  // Shows call stack
-  return originalPlay.apply(this, arguments);
-};
-
-// Log key decision points
-console.log('[Audio Elements] Count at start:', document.querySelectorAll('audio').length);
-console.log('[Variant] variantIdx:', variantIdx, 'isVariant:', isVariant);
-console.log('[Word Audio] shouldAutoPlay:', shouldAutoPlay);
-```
-
-### Key Console Output to Check
-
-1. `[Audio Elements] Count at start` - If >0, Anki is injecting audio before our script
-2. `[AUDIO INTERCEPT]` stack traces - Shows if play() is called by our code or Anki
-3. `[Variant] isVariant` - Confirms variant detection is working
-4. `[Word Audio] shouldAutoPlay` - Should be `false` for variants
+Audio files are stored as plain filenames (not `[sound:]` tags) to avoid Anki's automatic audio queue.
 
 ## Development Workflow
 
